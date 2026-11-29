@@ -62,7 +62,20 @@ export default async function PricesPage() {
         name: `${p.title}: ${aed(p.cartonPrice)}`,
       })),
     },
+    {
+      "@type": "Dataset",
+      name: "Cigarette carton prices in Dubai",
+      description: `Delivery carton prices in UAE dirhams for ${cigs.length} cigarette cartons from ${brands.length} brands sold by Dubai Cigerette Shop, read from the live catalog.`,
+      url: `${SITE_BASE_URL}/cigarette-prices-dubai`,
+      dateModified: new Date().toISOString().slice(0, 10),
+      creator: { "@type": "Organization", name: "Dubai Cigerette Shop", url: SITE_BASE_URL },
+      isAccessibleForFree: true,
+      spatialCoverage: "Dubai, United Arab Emirates",
+      variableMeasured: "Carton price (AED)",
+      distribution: [{ "@type": "DataDownload", encodingFormat: "text/csv", contentUrl: `${SITE_BASE_URL}/cigarette-prices-dubai/prices.csv` }],
+    },
   ];
+  const citeLink = `<a href="${SITE_BASE_URL}/cigarette-prices-dubai">Cigarette prices in Dubai (Dubai Cigerette Shop, ${today()})</a>`;
 
   return (
     <SeoPage crumbs={[{ name: "Cigarettes", href: "/category/cigarettes" }, { name: "Cigarette prices in Dubai" }]} faqs={faqs} jsonLd={jsonLd}>
@@ -89,6 +102,14 @@ export default async function PricesPage() {
       <p className="mt-3 text-xs text-zinc-500">
         Prices are this shop&apos;s delivery prices in UAE dirhams. Airport duty free and supermarket prices differ.
       </p>
+
+      <H2>Use this price list</H2>
+      <p className="mt-3 text-sm text-zinc-600">
+        Writing about cigarette prices in the UAE? You can quote these figures or{" "}
+        <a href="/cigarette-prices-dubai/prices.csv" className="font-bold text-[#0A2F42] underline">download the list as CSV</a>{" "}
+        (brand, product, carton price in AED, stock, date). Please link back to this page as the source:
+      </p>
+      <code className="mt-3 block select-all break-all rounded-lg border border-zinc-200 bg-zinc-50 p-3 text-xs text-zinc-700">{citeLink}</code>
     </SeoPage>
   );
 }
