@@ -20,6 +20,9 @@ export function allowedChat(id: number | string): boolean {
   return [...list(process.env.TG_NOTIFY_CHATS), ...list(process.env.TG_ESCALATE_CHATS)].includes(String(id));
 }
 
+// order ids are partly chosen by the customer's browser: buttons only for plain ids (no "|", fits Telegram's 64-byte limit)
+export const SAFE_ID = /^[A-Za-z0-9-]{1,40}$/;
+
 export function statusKeyboard(orderId: string, current = "") {
   const b = (code: StatusCode, label: string) => ({
     text: `${STATUS_CODES[code] === current ? "• " : ""}${label}`,
@@ -49,7 +52,7 @@ export async function tgApi(method: string, body: object): Promise<Response | nu
 export function telegramShop(text: string, extraChats = "", orderId?: string) {
   const chats = [...list(process.env.TG_NOTIFY_CHATS), ...(extraChats ? list(process.env[extraChats]) : [])];
   if (!process.env.TG_NOTIFY_TOKEN || !chats.length) return;
-  const reply_markup = orderId ? statusKeyboard(orderId) : { inline_keyboard: [[{ text: "Open admin panel", url: `${site()}/admin` }]] };
+  const reply_markup = orderId && SAFE_ID.test(orderId) ? statusKeyboard(orderId) : { inline_keyboard: [[{ text: "Open admin panel", url: `${site()}/admin` }]] };
   for (const chat_id of Array.from(new Set(chats))) {
     tgApi("sendMessage", { chat_id, text: text.replace(/\*/g, ""), disable_web_page_preview: true, reply_markup })
       .then(async (r) => { if (r && !r.ok) console.error("Telegram alert not sent:", r.status, (await r.text()).slice(0, 200)); })

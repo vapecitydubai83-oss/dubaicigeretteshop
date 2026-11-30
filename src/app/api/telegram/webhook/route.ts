@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { timingSafeEqual } from "crypto";
 import { readFile } from "fs/promises";
 import path from "path";
-import { allowedChat, STATUS_CODES, StatusCode, statusKeyboard, tgApi } from "@/lib/shop-telegram";
+import { allowedChat, SAFE_ID, STATUS_CODES, StatusCode, statusKeyboard, tgApi } from "@/lib/shop-telegram";
 
 // Telegram bot @Dubaicigaretteshopbot webhook (owner 2026-12-01: change order status from Telegram with buttons).
 // Telegram sends the secret set with setWebhook in X-Telegram-Bot-Api-Secret-Token (env TG_WEBHOOK_SECRET).
@@ -62,8 +62,10 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ ok: true });
   }
 
-  const [kind, id = "", code = ""] = String(cb.data || "").split("|");
-  const order = await findOrder(id);
+  const parts = String(cb.data || "").split("|");
+  const [kind, id = "", code = ""] = parts;
+  const shapeOk = SAFE_ID.test(id) && (kind === "s" ? parts.length === 3 && code in STATUS_CODES : (kind === "x" || kind === "n") && parts.length === 2);
+  const order = shapeOk ? await findOrder(id) : null;
   if (!order) {
     await answer("This order no longer exists.");
     return NextResponse.json({ ok: true });
