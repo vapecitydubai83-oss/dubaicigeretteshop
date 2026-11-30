@@ -7,6 +7,7 @@ import { withContact } from "@/lib/order-contact";
 import { phoneDigits } from "@/lib/wa-bot";
 import { reviewToken } from "@/lib/reviews";
 import { reviewSecret, SITE } from "@/lib/reviews-store";
+import { telegramShop } from "@/lib/shop-telegram";
 
 // Orders and leads live in the persistent uploads volume so orders placed
 // by customers on any device show up in the admin panel.
@@ -44,29 +45,6 @@ function emailShop(subject: string, text: string) {
   })
     .then(async (r) => { if (!r.ok) console.error("Order email not sent:", r.status, (await r.text()).slice(0, 200)); })
     .catch((e) => console.error("Order email failed:", e?.message || e));
-}
-
-// Owner 2026-12-01: the seller does not watch the admin panel; a Telegram bot message always rings the phone
-// (alerts from the shop's own WhatsApp to itself arrive silently). Bot @Dubaicigaretteshopbot; each recipient
-// presses Start once, then their chat id goes into TG_NOTIFY_CHATS (comma-separated). Off until both are set.
-function telegramShop(text: string) {
-  const { TG_NOTIFY_TOKEN: token, TG_NOTIFY_CHATS: chats } = process.env;
-  if (!token || !chats) return;
-  for (const chat of chats.split(",").map((c) => c.trim()).filter(Boolean)) {
-    fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        chat_id: chat,
-        text: text.replace(/\*/g, ""),
-        disable_web_page_preview: true,
-        reply_markup: { inline_keyboard: [[{ text: "Open admin panel", url: `${SITE}/admin` }]] },
-      }),
-      signal: AbortSignal.timeout(8000),
-    })
-      .then(async (r) => { if (!r.ok) console.error("Telegram alert not sent:", r.status, (await r.text()).slice(0, 200)); })
-      .catch((e) => console.error("Telegram alert failed:", e?.message || e));
-  }
 }
 
 function notifyShop(order: WhatsAppOrder) {
@@ -318,6 +296,7 @@ export async function POST(request: NextRequest) {
     const order: WhatsAppOrder = {
       id: orderId,
       createdAt: new Date().toLocaleString("en-AE", { timeZone: "Asia/Dubai" }),
+      placedAt: Date.now(),
       customerName: cleanStr(raw.customerName, 80) || "WhatsApp Express Guest",
       customerPhone: cleanStr(raw.customerPhone, 40) || "Via WhatsApp Concierge",
       deliveryArea: cleanStr(raw.deliveryArea, 100) || "Downtown Dubai",

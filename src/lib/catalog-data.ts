@@ -193,6 +193,7 @@ export interface WhatsAppOrder {
   status: "New WhatsApp Lead" | "Confirmed" | "Out for Delivery" | "Delivered" | "Cancelled";
   source: "Express 1-Click" | "Multi-Item Cart" | "Hero Quick-Order" | "WhatsApp Bot" | "Website Chat";
   reviewUrl?: string; // admin only: signed review link, set on Delivered orders
+  placedAt?: number; // server time (ms) the order was created; drives the "not confirmed" reminders
 }
 
 export interface Lead {
