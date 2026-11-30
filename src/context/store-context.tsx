@@ -1,5 +1,6 @@
 "use client";
 
+import { oneClickOrderId } from "@/lib/order-contact";
 import React, { createContext, useContext, useEffect, useState } from "react";
 import { trackWa } from "@/components/wa-click-tracker";
 import {
@@ -411,7 +412,7 @@ export function StoreProvider({
     const deliveryFee =
       unitPrice >= settings.freeDeliveryThreshold ? 0 : settings.standardDeliveryFee;
     const total = unitPrice + deliveryFee;
-    const orderId = `EC-${Math.floor(8842 + Math.random() * 1100)}`;
+    const orderId = oneClickOrderId();
 
     const newOrder: WhatsAppOrder = {
       id: orderId,

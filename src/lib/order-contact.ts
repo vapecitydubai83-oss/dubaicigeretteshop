@@ -8,7 +8,16 @@ export function orderRefIn(text: string): string | null {
   return m ? m[1].toUpperCase() : null;
 }
 
-const realPhone = (p: string) => (p || "").replace(/\D/g, "").length >= 9;
+// 1-Click reference = EC-1234-XXXXXX: the random part makes it unguessable, so only the person who
+// placed the order (whose WhatsApp got the prefilled message) can attach a number to it.
+const CLAIMABLE = /^EC-\d{4}-[A-Z0-9]{6}$/;
+export function oneClickOrderId(): string {
+  const abc = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+  const r = crypto.getRandomValues(new Uint8Array(6));
+  return `EC-${1000 + (r[0] * 256 + r[1]) % 9000}-${Array.from(r, (b) => abc[b % 32]).join("")}`;
+}
+
+const realPhone =(p: string) => (p || "").replace(/\D/g, "").length >= 9;
 const isGuest = (n: string) => !n || /guest|walk-in/i.test(n);
 
 // Fills only what is missing: a number already on the order is never replaced (someone else
@@ -18,7 +27,7 @@ export function withContact(
 ): { orders: WhatsAppOrder[]; leads: Lead[]; order: WhatsAppOrder } | null {
   const digits = (phone || "").replace(/\D/g, "");
   const o = orders.find((x) => x.id.toUpperCase() === id.toUpperCase());
-  if (!o || digits.length < 9 || realPhone(o.customerPhone)) return null;
+  if (!o || !CLAIMABLE.test(o.id) || o.status !== "New WhatsApp Lead" || digits.length < 9 || realPhone(o.customerPhone)) return null;
   const nm = (name || "").replace(/[\x00-\x1f\x7f]+/g, " ").trim().slice(0, 80);
   const order: WhatsAppOrder = {
     ...o,
