@@ -2873,6 +2873,15 @@ export default function AdminDashboardPage() {
                       <option value="Cancelled">Cancelled</option>
                     </select>
 
+                    {order.customerPhone.replace(/\D/g, "").length >= 9 && (
+                      <a
+                        href={`tel:+${formatWhatsAppNumberForLink(order.customerPhone)}`}
+                        className="px-3.5 py-2 rounded-xl bg-[#0A2F42] text-white font-extrabold text-xs inline-flex items-center gap-1.5"
+                      >
+                        <PhoneCall className="w-3.5 h-3.5" />
+                        <span>Call</span>
+                      </a>
+                    )}
                     <a
                       href={`https://wa.me/${formatWhatsAppNumberForLink(
                         order.customerPhone
@@ -3056,6 +3065,15 @@ export default function AdminDashboardPage() {
                         </div>
                       </div>
 
+                      {lead.customerPhone.replace(/\D/g, "").length >= 9 && (
+                      <a
+                        href={`tel:+${formatWhatsAppNumberForLink(lead.customerPhone)}`}
+                        className="px-3.5 py-2 rounded-xl bg-[#0A2F42] text-white font-extrabold text-xs inline-flex items-center gap-1.5"
+                      >
+                        <PhoneCall className="w-3.5 h-3.5" />
+                        <span>Call</span>
+                      </a>
+                    )}
                       {lead.customerPhone.replace(/\D/g, "").length >= 9 ? (
                         <a
                           href={`https://wa.me/${formatWhatsAppNumberForLink(
