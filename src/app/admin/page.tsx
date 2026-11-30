@@ -2882,6 +2882,13 @@ export default function AdminDashboardPage() {
                         <span>Call</span>
                       </a>
                     )}
+                    {/* no customer number: wa.me would fall back to the shop's own number (owner 2026-12-01) */}
+                    {order.customerPhone.replace(/\D/g, "").length < 9 && (
+                      <span className="px-3.5 py-2 rounded-xl bg-zinc-100 text-zinc-500 font-bold text-xs">
+                        No customer number on this order
+                      </span>
+                    )}
+                    {order.customerPhone.replace(/\D/g, "").length >= 9 && (
                     <a
                       href={`https://wa.me/${formatWhatsAppNumberForLink(
                         order.customerPhone
@@ -2895,8 +2902,9 @@ export default function AdminDashboardPage() {
                       <MessageCircle className="w-3.5 h-3.5 fill-current" />
                       <span>Send Tracking on WhatsApp</span>
                     </a>
+                    )}
 
-                    {order.status === "Delivered" && order.reviewUrl && (
+                    {order.status === "Delivered" && order.reviewUrl && order.customerPhone.replace(/\D/g, "").length >= 9 && (
                       <a
                         href={`https://wa.me/${formatWhatsAppNumberForLink(
                           order.customerPhone

@@ -25,9 +25,31 @@ const flat = (s: string) => s.replace(/[\x00-\x1f\x7f\u2028\u2029]+/g, " ").repl
 const alertTimes: number[] = [];
 let capNoticeSent = false;
 
+// Owner 2026-12-01: a copy of every order alert also goes to the shop's Gmail, so orders still arrive when
+// WhatsApp is down. Brevo HTTP API (the domain is authenticated there; Brevo accepts calls from the server's IP only).
+// Off until BREVO_API_KEY and ORDER_EMAIL_TO (comma-separated addresses) are set.
+function emailShop(subject: string, text: string) {
+  const { BREVO_API_KEY: key, ORDER_EMAIL_TO: to, ORDER_EMAIL_FROM: from = "orders@dubaicigeretteshop.ae" } = process.env;
+  if (!key || !to) return;
+  fetch("https://api.brevo.com/v3/smtp/email", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "api-key": key, accept: "application/json" },
+    body: JSON.stringify({
+      sender: { email: from, name: "Dubai Cigerette Shop orders" },
+      to: to.split(",").map((e) => ({ email: e.trim() })).filter((e) => e.email.includes("@")),
+      subject,
+      textContent: text.replace(/\*/g, ""),
+    }),
+    signal: AbortSignal.timeout(10000),
+  })
+    .then(async (r) => { if (!r.ok) console.error("Order email not sent:", r.status, (await r.text()).slice(0, 200)); })
+    .catch((e) => console.error("Order email failed:", e?.message || e));
+}
+
 function notifyShop(order: WhatsAppOrder) {
   const { WA_NOTIFY_URL: url, WA_NOTIFY_KEY: key, WA_NOTIFY_SESSION: session, WA_NOTIFY_TO: to } = process.env;
-  if (!url || !key || !session || !to) return;
+  const waOn = !!(url && key && session && to);
+  if (!waOn && !(process.env.BREVO_API_KEY && process.env.ORDER_EMAIL_TO)) return;
   const now = Date.now();
   while (alertTimes.length && alertTimes[0] < now - 10 * 60 * 1000) alertTimes.shift();
   const capped = alertTimes.length >= 30;
@@ -48,6 +70,11 @@ function notifyShop(order: WhatsAppOrder) {
     `Note: ${flat(order.addressNote)}`,
     `Payment: ${order.paymentMethod}`,
   ].join("\n");
+  emailShop(
+    capped ? "Many orders in the last 10 minutes" : `New order #${flat(order.id)} · AED ${order.total} · ${flat(order.customerPhone)}`,
+    `${text}\n\nOpen the admin panel: ${SITE}/admin`
+  );
+  if (!url || !key || !session || !to) return;
   for (const n of to.split(",").map((x) => x.replace(/\D/g, "")).filter((x) => x.length >= 9)) {
     fetch(`${url.replace(/\/$/, "")}/api/messages/${encodeURIComponent(session)}/${encodeURIComponent(`${n}@s.whatsapp.net`)}/send`, {
       method: "POST",
