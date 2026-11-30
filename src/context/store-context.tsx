@@ -1,6 +1,8 @@
 "use client";
 
 import { oneClickOrderId } from "@/lib/order-contact";
+import { phoneDigits } from "@/lib/wa-bot";
+import { OneClickPhoneModal } from "@/components/one-click-phone-modal";
 import React, { createContext, useContext, useEffect, useState } from "react";
 import { trackWa } from "@/components/wa-click-tracker";
 import {
@@ -27,6 +29,15 @@ export interface CartEntry {
   packTier: "1-carton" | "5-cartons";
   quantity: number;
   unitPrice: number;
+  flavor?: string;
+}
+
+// a 1-Click press waiting for the customer's phone number (asked in OneClickPhoneModal)
+export interface PendingOneClick {
+  product: Product;
+  packTier: "1-carton" | "5-cartons";
+  deliveryArea?: string;
+  source?: WhatsAppOrder["source"];
   flavor?: string;
 }
 
@@ -60,7 +71,10 @@ interface StoreContextValue {
     deliveryArea?: string,
     source?: WhatsAppOrder["source"],
     flavor?: string
-  ) => WhatsAppOrder;
+  ) => WhatsAppOrder | null;
+  pendingOneClick: PendingOneClick | null;
+  confirmOneClick: (name: string, phone: string) => void;
+  cancelOneClick: () => void;
   submitCartToWhatsApp: (payload: {
     customerName: string;
     customerPhone: string;
@@ -400,12 +414,39 @@ export function StoreProvider({
     });
   };
 
+  const [pendingOneClick, setPendingOneClick] = useState<PendingOneClick | null>(null);
+
+  // Owner 2026-12-01: every 1-Click order must carry the customer's number, so staff can call to confirm.
+  // A number saved on this device is used straight away; otherwise the modal asks first.
   const triggerSingleClickWhatsApp = (
+    product: Product,
+    packTier: "1-carton" | "5-cartons",
+    deliveryArea?: string,
+    source?: WhatsAppOrder["source"],
+    flavor?: string
+  ): WhatsAppOrder | null => {
+    const saved = phoneDigits(customerProfile.phone || "");
+    if (saved) return placeOneClick(product, packTier, deliveryArea, source, flavor, { name: customerProfile.name, phone: `+${saved}` });
+    setPendingOneClick({ product, packTier, deliveryArea, source, flavor });
+    return null;
+  };
+
+  const confirmOneClick = (name: string, phone: string) => {
+    const d = phoneDigits(phone);
+    if (!pendingOneClick || !d) return;
+    const p = pendingOneClick;
+    setPendingOneClick(null);
+    saveCustomerProfile({ name: name.trim(), phone: `+${d}` });
+    placeOneClick(p.product, p.packTier, p.deliveryArea, p.source, p.flavor, { name: name.trim(), phone: `+${d}` });
+  };
+
+  const placeOneClick = (
     product: Product,
     packTier: "1-carton" | "5-cartons",
     deliveryArea: string = "Downtown Dubai & Burj Khalifa District",
     source: WhatsAppOrder["source"] = "Express 1-Click",
-    flavor?: string
+    flavor: string | undefined,
+    contact: { name: string; phone: string }
   ): WhatsAppOrder => {
     const unitPrice =
       packTier === "5-cartons" ? product.fiveCartonPrice : product.cartonPrice;
@@ -417,8 +458,8 @@ export function StoreProvider({
     const newOrder: WhatsAppOrder = {
       id: orderId,
       createdAt: "Just now",
-      customerName: customerProfile.name || "WhatsApp Express Guest",
-      customerPhone: customerProfile.phone || "Via WhatsApp Concierge",
+      customerName: contact.name || "WhatsApp Express Guest",
+      customerPhone: contact.phone,
       deliveryArea: customerProfile.area || deliveryArea,
       addressNote: "Direct 1-Click WhatsApp Checkout",
       paymentMethod: "Cash on Delivery",
@@ -470,6 +511,8 @@ export function StoreProvider({
       ``,
       `• *Preferred Area:* ${deliveryArea}`,
       `• *Payment:* Cash / Card on Delivery`,
+      ...(contact.name ? [`• *Name:* ${contact.name}`] : []),
+      `• *Phone:* ${contact.phone}`,
       ``,
       `Please confirm dispatch ETA (${settings.expressDeliveryMinutes}).`,
     ].join("\n");
@@ -1007,6 +1050,9 @@ export function StoreProvider({
         removeFromCart,
         clearCart,
         triggerSingleClickWhatsApp,
+        pendingOneClick,
+        confirmOneClick,
+        cancelOneClick: () => setPendingOneClick(null),
         submitCartToWhatsApp,
         upsertProduct,
         deleteProduct,
@@ -1028,6 +1074,7 @@ export function StoreProvider({
       }}
     >
       {children}
+      <OneClickPhoneModal />
     </StoreContext.Provider>
   );
 }

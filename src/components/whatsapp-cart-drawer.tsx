@@ -293,6 +293,8 @@ export function WhatsAppCartDrawer() {
                     <input
                       type="tel"
                       required
+                      pattern="[+0-9 ()\-]{9,20}"
+                      title="Mobile / WhatsApp number, e.g. 050 123 4567"
                       placeholder="+971 50 XXX XXXX"
                       value={customerPhone}
                       onChange={(e) => setCustomerPhone(e.target.value)}

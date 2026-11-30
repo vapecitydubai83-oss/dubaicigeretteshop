@@ -4,6 +4,7 @@ import { mkdir, readFile, rename, writeFile } from "fs/promises";
 import path from "path";
 import { formatWhatsAppNumberForLink, INITIAL_ORDERS, Lead, OrderItem, WhatsAppOrder } from "@/lib/catalog-data";
 import { withContact } from "@/lib/order-contact";
+import { phoneDigits } from "@/lib/wa-bot";
 import { reviewToken } from "@/lib/reviews";
 import { reviewSecret, SITE } from "@/lib/reviews-store";
 
@@ -247,6 +248,10 @@ export async function POST(request: NextRequest) {
     }));
     if (items.length === 0) {
       return NextResponse.json({ error: "Empty items" }, { status: 400 });
+    }
+    // Owner 2026-12-01: every website order needs a number staff can call (bot orders come with the admin key)
+    if (!authorized(request) && !phoneDigits(cleanStr(raw.customerPhone, 40))) {
+      return NextResponse.json({ error: "Phone number required" }, { status: 400 });
     }
 
     // Never allow public create to overwrite an existing order ID.
