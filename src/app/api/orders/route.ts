@@ -46,10 +46,34 @@ function emailShop(subject: string, text: string) {
     .catch((e) => console.error("Order email failed:", e?.message || e));
 }
 
+// Owner 2026-12-01: the seller does not watch the admin panel; a Telegram bot message always rings the phone
+// (alerts from the shop's own WhatsApp to itself arrive silently). Bot @Dubaicigaretteshopbot; each recipient
+// presses Start once, then their chat id goes into TG_NOTIFY_CHATS (comma-separated). Off until both are set.
+function telegramShop(text: string) {
+  const { TG_NOTIFY_TOKEN: token, TG_NOTIFY_CHATS: chats } = process.env;
+  if (!token || !chats) return;
+  for (const chat of chats.split(",").map((c) => c.trim()).filter(Boolean)) {
+    fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        chat_id: chat,
+        text: text.replace(/\*/g, ""),
+        disable_web_page_preview: true,
+        reply_markup: { inline_keyboard: [[{ text: "Open admin panel", url: `${SITE}/admin` }]] },
+      }),
+      signal: AbortSignal.timeout(8000),
+    })
+      .then(async (r) => { if (!r.ok) console.error("Telegram alert not sent:", r.status, (await r.text()).slice(0, 200)); })
+      .catch((e) => console.error("Telegram alert failed:", e?.message || e));
+  }
+}
+
 function notifyShop(order: WhatsAppOrder) {
   const { WA_NOTIFY_URL: url, WA_NOTIFY_KEY: key, WA_NOTIFY_SESSION: session, WA_NOTIFY_TO: to } = process.env;
   const waOn = !!(url && key && session && to);
-  if (!waOn && !(process.env.BREVO_API_KEY && process.env.ORDER_EMAIL_TO)) return;
+  const tgOn = !!(process.env.TG_NOTIFY_TOKEN && process.env.TG_NOTIFY_CHATS);
+  if (!waOn && !tgOn && !(process.env.BREVO_API_KEY && process.env.ORDER_EMAIL_TO)) return;
   const now = Date.now();
   while (alertTimes.length && alertTimes[0] < now - 10 * 60 * 1000) alertTimes.shift();
   const capped = alertTimes.length >= 30;
@@ -74,6 +98,7 @@ function notifyShop(order: WhatsAppOrder) {
     capped ? "Many orders in the last 10 minutes" : `New order #${flat(order.id)} · AED ${order.total} · ${flat(order.customerPhone)}`,
     `${text}\n\nOpen the admin panel: ${SITE}/admin`
   );
+  telegramShop(text);
   if (!url || !key || !session || !to) return;
   for (const n of to.split(",").map((x) => x.replace(/\D/g, "")).filter((x) => x.length >= 9)) {
     fetch(`${url.replace(/\/$/, "")}/api/messages/${encodeURIComponent(session)}/${encodeURIComponent(`${n}@s.whatsapp.net`)}/send`, {
