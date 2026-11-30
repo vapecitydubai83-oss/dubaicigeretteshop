@@ -76,7 +76,7 @@ function notifyShop(order: WhatsAppOrder) {
     capped ? "Many orders in the last 10 minutes" : `New order #${flat(order.id)} · AED ${order.total} · ${flat(order.customerPhone)}`,
     `${text}\n\nOpen the admin panel: ${SITE}/admin`
   );
-  telegramShop(text);
+  telegramShop(text, "", capped ? undefined : order.id);
   if (!url || !key || !session || !to) return;
   for (const n of to.split(",").map((x) => x.replace(/\D/g, "")).filter((x) => x.length >= 9)) {
     fetch(`${url.replace(/\/$/, "")}/api/messages/${encodeURIComponent(session)}/${encodeURIComponent(`${n}@s.whatsapp.net`)}/send`, {

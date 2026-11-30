@@ -1,25 +1,58 @@
 // Owner 2026-12-01: the seller does not watch the admin panel; a Telegram bot message always rings the phone
 // (alerts from the shop's own WhatsApp to itself arrive silently). Bot @Dubaicigaretteshopbot; each recipient
-// presses Start once, then their chat id goes into TG_NOTIFY_CHATS (comma-separated). Off until both are set.
-// extraChats: env var name with more chat ids (e.g. TG_ESCALATE_CHATS for the owner).
-export function telegramShop(text: string, extraChats = "") {
-  const { TG_NOTIFY_TOKEN: token, TG_NOTIFY_CHATS: chats = "" } = process.env;
-  const list = `${chats},${extraChats ? process.env[extraChats] || "" : ""}`.split(",").map((c) => c.trim()).filter(Boolean);
-  if (!token || !list.length) return;
-  const site = process.env.NEXT_PUBLIC_SITE_URL || "https://dubaicigeretteshop.ae";
-  for (const chat of Array.from(new Set(list))) {
-    fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        chat_id: chat,
-        text: text.replace(/\*/g, ""),
-        disable_web_page_preview: true,
-        reply_markup: { inline_keyboard: [[{ text: "Open admin panel", url: `${site}/admin` }]] },
-      }),
-      signal: AbortSignal.timeout(8000),
-    })
-      .then(async (r) => { if (!r.ok) console.error("Telegram alert not sent:", r.status, (await r.text()).slice(0, 200)); })
+// presses Start (the bot answers with their chat id), then the id goes into TG_NOTIFY_CHATS (comma-separated).
+// Order messages carry status buttons; taps arrive at /api/telegram/webhook.
+
+const site = () => process.env.NEXT_PUBLIC_SITE_URL || "https://dubaicigeretteshop.ae";
+
+export const STATUS_CODES = {
+  C: "Confirmed",
+  O: "Out for Delivery",
+  D: "Delivered",
+  X: "Cancelled",
+} as const;
+export type StatusCode = keyof typeof STATUS_CODES;
+
+const list = (v = "") => v.split(",").map((c) => c.trim()).filter(Boolean);
+
+// chats allowed to receive alerts and press order buttons
+export function allowedChat(id: number | string): boolean {
+  return [...list(process.env.TG_NOTIFY_CHATS), ...list(process.env.TG_ESCALATE_CHATS)].includes(String(id));
+}
+
+export function statusKeyboard(orderId: string, current = "") {
+  const b = (code: StatusCode, label: string) => ({
+    text: `${STATUS_CODES[code] === current ? "• " : ""}${label}`,
+    callback_data: `s|${orderId}|${code}`,
+  });
+  return {
+    inline_keyboard: [
+      [b("C", "✅ Confirmed"), b("O", "🚚 Out for delivery")],
+      [b("D", "📦 Delivered"), b("X", "❌ Cancel")],
+      [{ text: "Open admin panel", url: `${site()}/admin` }],
+    ],
+  };
+}
+
+export async function tgApi(method: string, body: object): Promise<Response | null> {
+  const token = process.env.TG_NOTIFY_TOKEN;
+  if (!token) return null;
+  return fetch(`https://api.telegram.org/bot${token}/${method}`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+    signal: AbortSignal.timeout(8000),
+  });
+}
+
+// extraChats: env var name with more chat ids (e.g. TG_ESCALATE_CHATS for the owner). orderId adds status buttons.
+export function telegramShop(text: string, extraChats = "", orderId?: string) {
+  const chats = [...list(process.env.TG_NOTIFY_CHATS), ...(extraChats ? list(process.env[extraChats]) : [])];
+  if (!process.env.TG_NOTIFY_TOKEN || !chats.length) return;
+  const reply_markup = orderId ? statusKeyboard(orderId) : { inline_keyboard: [[{ text: "Open admin panel", url: `${site()}/admin` }]] };
+  for (const chat_id of Array.from(new Set(chats))) {
+    tgApi("sendMessage", { chat_id, text: text.replace(/\*/g, ""), disable_web_page_preview: true, reply_markup })
+      .then(async (r) => { if (r && !r.ok) console.error("Telegram alert not sent:", r.status, (await r.text()).slice(0, 200)); })
       .catch((e) => console.error("Telegram alert failed:", e?.message || e));
   }
 }
