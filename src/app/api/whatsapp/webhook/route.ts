@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createHmac, timingSafeEqual } from "crypto";
 import { runTurn } from "@/lib/bot-turn";
+import { orderRefIn } from "@/lib/order-contact";
 import { addMsg, chatOf, update } from "@/lib/wa-bot-store";
 
 // WhatsApp auto-replies for the shop number. The WhatsApp gateway (WA-AKG, session WA_NOTIFY_SESSION)
@@ -46,6 +47,24 @@ const flat = (s: string) => s.replace(/\s+/g, " ").slice(0, 300);
 
 const phoneOf = (jid: string) => (jid.endsWith("@s.whatsapp.net") ? jid.split("@")[0] : "");
 
+// A 1-Click order message arrived: put the sender's number on that order and tell the shop it can call.
+async function linkOrder(id: string, phone: string, name: string) {
+  try {
+    const r = await fetch(`http://127.0.0.1:${process.env.PORT || 3000}/api/orders`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "x-admin-key": process.env.ADMIN_API_KEY || "" },
+      body: JSON.stringify({ action: "contact", id, phone, name }),
+      signal: AbortSignal.timeout(15000),
+    });
+    const j = await r.json().catch(() => ({}));
+    if (!j.updated) return;
+    const alert = `📲 *Order #${flat(id)}* was sent on WhatsApp by ${flat(j.order.customerName)} · +${phone} (wa.me/${phone}). The number is on the order now: call to confirm.`;
+    for (const n of shopNumbers()) await send(`${n}@s.whatsapp.net`, alert);
+  } catch (e) {
+    console.error("order link failed:", (e as Error)?.message || e);
+  }
+}
+
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 async function handle(ev: { event?: string; sessionId?: string; data?: Record<string, any> }) {
   const d = ev.data || {};
@@ -72,6 +91,9 @@ async function handle(ev: { event?: string; sessionId?: string; data?: Record<st
     return;
   }
   if (ev.event !== "message.received") return;
+
+  const ref = orderRefIn(text);
+  if (ref) await linkOrder(ref, phoneOf(jid), String(d.pushName || ""));
 
   const type = String(d.type || "TEXT");
   // step 1 (short, under the store lock): record the message, apply the limits, read the chat's order

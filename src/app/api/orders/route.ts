@@ -3,6 +3,7 @@ import { timingSafeEqual } from "crypto";
 import { mkdir, readFile, rename, writeFile } from "fs/promises";
 import path from "path";
 import { formatWhatsAppNumberForLink, INITIAL_ORDERS, Lead, OrderItem, WhatsAppOrder } from "@/lib/catalog-data";
+import { withContact } from "@/lib/order-contact";
 import { reviewToken } from "@/lib/reviews";
 import { reviewSecret, SITE } from "@/lib/reviews-store";
 
@@ -298,6 +299,15 @@ export async function POST(request: NextRequest) {
       o.id === body.id ? { ...o, status: body.status! } : o
     );
     if (before && before.status !== "Delivered" && body.status === "Delivered") askForReview(before);
+  } else if (body.action === "contact" && body.id) {
+    // WhatsApp webhook: the customer sent their 1-Click order message, so the order gets their number
+    const b = body as { phone?: string; name?: string };
+    const r = withContact(store.orders, store.leads, body.id, cleanStr(b.phone, 20), cleanStr(b.name, 80));
+    if (!r) return NextResponse.json({ success: true, updated: false });
+    store.orders = r.orders;
+    store.leads = r.leads;
+    await writeStore(store);
+    return NextResponse.json({ success: true, updated: true, order: r.order });
   } else if (body.action === "deleteOrder" && body.id) {
     store.orders = store.orders.filter((o) => o.id !== body.id);
   } else if (body.action === "deleteLead" && body.id) {
