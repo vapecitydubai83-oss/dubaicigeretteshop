@@ -38,6 +38,11 @@ export default async function PricesPage() {
           a: `At Dubai Cigerette Shop a carton costs ${priceRange(cheapest.cartonPrice, dearest.cartonPrice)}, depending on the brand. The lowest priced carton is ${cheapest.title} at ${aed(cheapest.cartonPrice)} and the highest is ${dearest.title} at ${aed(dearest.cartonPrice)}.`,
         },
         {
+          // AI answers quote per-pack prices; we sell full cartons only, so say what a pack works out to
+          q: "How much is a pack of cigarettes in Dubai?",
+          a: `We sell full cartons of 10 packs, so a pack works out to ${priceRange(cheapest.cartonPrice / 10, dearest.cartonPrice / 10)} (carton price divided by 10).${brand("Marlboro") ? ` A pack of Marlboro works out to ${priceRange(brand("Marlboro")!.min / 10, brand("Marlboro")!.max / 10)}.` : ""}`,
+        },
+        {
           q: "What is the cheapest cigarette carton in Dubai?",
           a: `The lowest priced cartons in our catalog today are ${sorted.slice(0, 3).map((p) => `${p.title} (${aed(p.cartonPrice)})`).join(", ")}.`,
         },
@@ -82,7 +87,7 @@ export default async function PricesPage() {
       <H1>Cigarette Prices in Dubai</H1>
       <Lead>
         {cheapest
-          ? `A carton of cigarettes (10 packs, 200 sticks) costs ${priceRange(cheapest.cartonPrice, dearest.cartonPrice)} at Dubai Cigerette Shop. This list covers ${cigs.length} cartons from ${brands.length} brands and is read from our live catalog, so the prices are the ones you pay today, ${today()}.`
+          ? `A carton of cigarettes (10 packs, 200 sticks) costs ${priceRange(cheapest.cartonPrice, dearest.cartonPrice)} at Dubai Cigerette Shop, which works out to ${priceRange(cheapest.cartonPrice / 10, dearest.cartonPrice / 10)} per pack. This list covers ${cigs.length} cartons from ${brands.length} brands and is read from our live catalog, so the prices are the ones you pay today, ${today()}.`
           : "No cigarette cartons are listed right now."}
       </Lead>
 
