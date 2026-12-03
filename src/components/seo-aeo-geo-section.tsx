@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
+import Link from "next/link";
 import {
   CheckCircle2,
   ChevronDown,
@@ -27,6 +28,9 @@ export function SeoAeoGeoSection({
   const [openFaqIdx, setOpenFaqIdx] = useState<number | null>(0);
 
   const range = shopPriceRange(products);
+  // The table is about cigarette cartons; all ~295 products made the homepage ~1 MB (PLAN 74x6).
+  // Every product stays listed at /cigarette-prices-dubai, /category/* and in the ItemList below.
+  const cartons = products.filter((p) => p.category === "cigarettes");
 
   // Build Rich JSON-LD Schema.org @graph for Google Search, Google AI Overviews, ChatGPT Shopping, Perplexity & Claude
   const schemaGraph = {
@@ -300,7 +304,7 @@ export function SeoAeoGeoSection({
               </tr>
             </thead>
             <tbody className="divide-y divide-current/10">
-              {products.map((p) => (
+              {cartons.map((p) => (
                 <tr
                   key={p.id}
                   className={
@@ -342,6 +346,15 @@ export function SeoAeoGeoSection({
             </tbody>
           </table>
         </div>
+        <p className="mt-4 text-xs">
+          <Link href="/cigarette-prices-dubai" className="font-bold underline">Full price list</Link>
+          {" · "}
+          <Link href="/category/iqos-terea" className="underline">IQOS &amp; TEREA</Link>
+          {" · "}
+          <Link href="/disposable-vapes-dubai" className="underline">Disposable vapes</Link>
+          {" · "}
+          <Link href="/category/nicotine-pouches" className="underline">Nicotine pouches</Link>
+        </p>
       </div>
 
       {/* ===================================================================
