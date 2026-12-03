@@ -93,6 +93,14 @@ export default function AdminDashboardPage() {
   const [loginPassword, setLoginPassword] = useState("");
   const [loginError, setLoginError] = useState<string | null>(null);
   const [loginBusy, setLoginBusy] = useState(false);
+  // email login: "password" -> "code" (6-digit email code); "forgot" -> "reset" sets a new password by email code
+  const [loginStep, setLoginStep] = useState<"password" | "code" | "forgot" | "reset">("password");
+  const [loginChallenge, setLoginChallenge] = useState("");
+  const [loginCode, setLoginCode] = useState("");
+  const [loginSentTo, setLoginSentTo] = useState("");
+  const [loginNotice, setLoginNotice] = useState<string | null>(null);
+  const [resetPw, setResetPw] = useState("");
+  const [resetPw2, setResetPw2] = useState("");
 
   // Users & Security tab state
   const [pwCurrent, setPwCurrent] = useState("");
@@ -373,9 +381,52 @@ export default function AdminDashboardPage() {
     e.preventDefault();
     setLoginBusy(true);
     setLoginError(null);
+    setLoginNotice(null);
     try {
-      const res = await adminLogin(loginUsername, loginPassword);
-      if (!res.ok) setLoginError(res.error || "Login failed.");
+      if (loginStep === "code") {
+        const res = await adminLogin(loginUsername, { challenge: loginChallenge, code: loginCode });
+        if (!res.ok) setLoginError(res.error || "Login failed.");
+      } else if (loginStep === "forgot") {
+        const r = await fetch("/api/admin/login", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ action: "forgot", email: loginUsername }),
+        });
+        const d = await r.json().catch(() => ({}));
+        if (!r.ok) setLoginError(d?.error || "Could not send the code.");
+        else {
+          setLoginChallenge(d.challenge || "");
+          setLoginCode("");
+          setLoginStep("reset");
+          setLoginNotice("If this email has an admin account, a 6-digit code is on its way.");
+        }
+      } else if (loginStep === "reset") {
+        if (resetPw !== resetPw2) setLoginError("The two passwords are not the same.");
+        else {
+          const r = await fetch("/api/admin/login", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ action: "reset", challenge: loginChallenge, code: loginCode, password: resetPw }),
+          });
+          const d = await r.json().catch(() => ({}));
+          if (!r.ok) setLoginError(d?.error || "Could not change the password.");
+          else {
+            setLoginStep("password");
+            setLoginPassword("");
+            setResetPw("");
+            setResetPw2("");
+            setLoginNotice("Password changed. Sign in with the new password.");
+          }
+        }
+      } else {
+        const res = await adminLogin(loginUsername, loginPassword);
+        if (res.otp) {
+          setLoginChallenge(res.challenge || "");
+          setLoginSentTo(res.to || "");
+          setLoginCode("");
+          setLoginStep("code");
+        } else if (!res.ok) setLoginError(res.error || "Login failed.");
+      }
     } catch {
       setLoginError(
         "Login unavailable — open this page over HTTPS or localhost."
@@ -407,19 +458,74 @@ export default function AdminDashboardPage() {
           </div>
 
           <form onSubmit={handleLoginSubmit} className="space-y-4">
+            {loginStep === "code" ? (
+              <div>
+                <label htmlFor="admin-code" className="block text-xs font-bold text-zinc-300 mb-1.5">
+                  Code sent to {loginSentTo || "your email"}
+                </label>
+                <input
+                  id="admin-code"
+                  inputMode="numeric"
+                  autoComplete="one-time-code"
+                  maxLength={6}
+                  autoFocus
+                  value={loginCode}
+                  onChange={(e) => setLoginCode(e.target.value.replace(/\D/g, ""))}
+                  placeholder="6-digit code"
+                  className="w-full px-4 py-3 rounded-xl bg-white/10 border border-white/15 text-white placeholder-zinc-500 text-lg tracking-[0.4em] focus:outline-none focus:ring-2 focus:ring-[#F4B143]"
+                />
+                <p className="mt-1.5 text-[11px] text-zinc-400">Check the inbox and the spam folder. The code works for 10 minutes.</p>
+              </div>
+            ) : (
             <div>
-              <label className="block text-xs font-bold text-zinc-300 mb-1.5">
-                Username
+              <label htmlFor="admin-email" className="block text-xs font-bold text-zinc-300 mb-1.5">
+                Email
               </label>
               <input
+                id="admin-email"
                 type="text"
+                inputMode="email"
                 value={loginUsername}
                 onChange={(e) => setLoginUsername(e.target.value)}
                 autoComplete="username"
-                placeholder="e.g. admin"
+                placeholder="you@example.com"
                 className="w-full px-4 py-3 rounded-xl bg-white/10 border border-white/15 text-white placeholder-zinc-500 text-sm focus:outline-none focus:ring-2 focus:ring-[#F4B143]"
               />
             </div>
+            )}
+            {loginStep === "reset" && (
+              <div className="space-y-3">
+                <input
+                  aria-label="Code from the email"
+                  inputMode="numeric"
+                  autoComplete="one-time-code"
+                  maxLength={6}
+                  value={loginCode}
+                  onChange={(e) => setLoginCode(e.target.value.replace(/\D/g, ""))}
+                  placeholder="6-digit code from the email"
+                  className="w-full px-4 py-3 rounded-xl bg-white/10 border border-white/15 text-white placeholder-zinc-500 text-sm focus:outline-none focus:ring-2 focus:ring-[#F4B143]"
+                />
+                <input
+                  aria-label="New password"
+                  type="password"
+                  autoComplete="new-password"
+                  value={resetPw}
+                  onChange={(e) => setResetPw(e.target.value)}
+                  placeholder="New password (at least 10 characters)"
+                  className="w-full px-4 py-3 rounded-xl bg-white/10 border border-white/15 text-white placeholder-zinc-500 text-sm focus:outline-none focus:ring-2 focus:ring-[#F4B143]"
+                />
+                <input
+                  aria-label="New password again"
+                  type="password"
+                  autoComplete="new-password"
+                  value={resetPw2}
+                  onChange={(e) => setResetPw2(e.target.value)}
+                  placeholder="New password again"
+                  className="w-full px-4 py-3 rounded-xl bg-white/10 border border-white/15 text-white placeholder-zinc-500 text-sm focus:outline-none focus:ring-2 focus:ring-[#F4B143]"
+                />
+              </div>
+            )}
+            {loginStep === "password" && (
             <div>
               <label className="block text-xs font-bold text-zinc-300 mb-1.5">
                 Password
@@ -433,6 +539,13 @@ export default function AdminDashboardPage() {
                 className="w-full px-4 py-3 rounded-xl bg-white/10 border border-white/15 text-white placeholder-zinc-500 text-sm focus:outline-none focus:ring-2 focus:ring-[#F4B143]"
               />
             </div>
+            )}
+
+            {loginNotice && (
+              <div role="status" className="p-3 rounded-xl bg-emerald-600/20 border border-emerald-500/40 text-emerald-100 text-xs font-bold">
+                {loginNotice}
+              </div>
+            )}
 
             {loginError && (
               <div className="p-3 rounded-xl bg-rose-600/20 border border-rose-500/40 text-rose-200 text-xs font-bold">
@@ -443,7 +556,10 @@ export default function AdminDashboardPage() {
             <button
               type="submit"
               disabled={
-                !usersReady || loginBusy || !loginUsername.trim() || !loginPassword
+                !usersReady || loginBusy || !loginUsername.trim() ||
+                (loginStep === "password" && !loginPassword) ||
+                (loginStep === "code" && loginCode.length !== 6) ||
+                (loginStep === "reset" && (loginCode.length !== 6 || resetPw.length < 10))
               }
               className="w-full py-3.5 rounded-xl bg-[#F4B143] hover:bg-[#ffc95e] disabled:opacity-50 text-[#061B28] font-extrabold text-sm shadow-lg transition-colors"
             >
@@ -451,8 +567,25 @@ export default function AdminDashboardPage() {
                 ? "Loading..."
                 : loginBusy
                   ? "Checking..."
-                  : "Login to Admin Panel"}
+                  : loginStep === "code"
+                    ? "Verify code"
+                    : loginStep === "forgot"
+                      ? "Send reset code"
+                      : loginStep === "reset"
+                        ? "Set new password"
+                        : "Login to Admin Panel"}
             </button>
+            <div className="flex justify-between text-xs">
+              {loginStep === "password" ? (
+                <button type="button" onClick={() => { setLoginStep("forgot"); setLoginError(null); setLoginNotice(null); }} className="text-zinc-300 underline">
+                  Forgot password?
+                </button>
+              ) : (
+                <button type="button" onClick={() => { setLoginStep("password"); setLoginError(null); setLoginNotice(null); setLoginCode(""); }} className="text-zinc-300 underline">
+                  Back to login
+                </button>
+              )}
+            </div>
           </form>
         </div>
       </div>

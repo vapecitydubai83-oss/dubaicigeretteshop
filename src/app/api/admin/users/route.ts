@@ -2,8 +2,9 @@ import { NextRequest, NextResponse } from "next/server";
 import { timingSafeEqual } from "crypto";
 import type { AdminUser } from "@/lib/catalog-data";
 import {
-  hashAdminPassword,
+  makePasswordHash,
   readAdminUsers,
+  verifyAdminPassword,
   writeAdminUsers,
 } from "@/lib/admin-users-store";
 
@@ -77,7 +78,7 @@ export async function POST(request: NextRequest) {
 
     let passwordHash = existing?.passwordHash;
     if (typeof u.password === "string" && u.password.length >= 6) {
-      passwordHash = hashAdminPassword(u.password);
+      passwordHash = makePasswordHash(u.password);
     } else if (
       typeof u.passwordHash === "string" &&
       /^[0-9a-f]{64}$/.test(u.passwordHash)
@@ -115,7 +116,7 @@ export async function POST(request: NextRequest) {
     if (!target) {
       return NextResponse.json({ error: "User not found." }, { status: 404 });
     }
-    if (target.passwordHash !== hashAdminPassword(body.current || "")) {
+    if (!verifyAdminPassword(body.current || "", target.passwordHash)) {
       return NextResponse.json(
         { error: "Current password is incorrect." },
         { status: 403 }
@@ -127,12 +128,16 @@ export async function POST(request: NextRequest) {
         { status: 400 }
       );
     }
-    target.passwordHash = hashAdminPassword(body.next);
+    target.passwordHash = makePasswordHash(body.next);
     await writeAdminUsers(users);
     return NextResponse.json({ success: true });
   }
 
   if (body.action === "delete" && body.id) {
+    // withOwner() would recreate it from the old env password
+    if (body.id === "u-admin") {
+      return NextResponse.json({ error: "The owner account cannot be deleted." }, { status: 400 });
+    }
     await writeAdminUsers(users.filter((x) => x.id !== body.id));
     return NextResponse.json({ success: true });
   }

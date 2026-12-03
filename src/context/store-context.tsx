@@ -105,7 +105,8 @@ interface StoreContextValue {
   adminUsers: AdminUser[];
   usersReady: boolean;
   currentUser: AdminUser | null;
-  adminLogin: (username: string, password: string) => Promise<{ ok: boolean; error?: string }>;
+  // step 1 of an email account answers otp + challenge; step 2 sends {challenge, code} as the second argument
+  adminLogin: (username: string, password: string | { challenge: string; code: string }) => Promise<{ ok: boolean; error?: string; otp?: boolean; challenge?: string; to?: string }>;
   adminLogout: () => void;
   changePassword: (userId: string, currentPw: string, newPw: string) => Promise<{ ok: boolean; error?: string }>;
   upsertAdminUser: (user: Omit<AdminUser, "passwordHash"> & { password?: string }) => Promise<{ ok: boolean; error?: string }>;
@@ -851,7 +852,7 @@ export function StoreProvider({
     } catch {}
   };
 
-  const adminLogin = async (username: string, password: string) => {
+  const adminLogin = async (username: string, password: string | { challenge: string; code: string }) => {
     // Server login first: success returns the shared write key so catalog
     // changes reach every visitor, not just this browser.
     let serverError: string | null = null;
@@ -859,10 +860,11 @@ export function StoreProvider({
       const res = await fetch("/api/admin/login", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ username, password }),
+        body: JSON.stringify(typeof password === "string" ? { username, password } : password),
       });
       if (res.ok) {
         const data = await res.json();
+        if (data?.otp) return { ok: false, otp: true, challenge: String(data.challenge || ""), to: String(data.to || "") };
         if (data?.key) {
           setAdminApiKey(data.key);
           try {
@@ -910,12 +912,6 @@ export function StoreProvider({
 
   const changePassword = async (userId: string, currentPw: string, newPw: string) => {
     if (adminApiKey) {
-      if (userId === "u-admin")
-        return {
-          ok: false,
-          error:
-            "The owner password is set by the ADMIN_PASSWORD environment variable on the server.",
-        };
       const res = await fetch("/api/admin/users", {
         method: "POST",
         headers: {
