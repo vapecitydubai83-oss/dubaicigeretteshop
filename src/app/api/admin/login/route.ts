@@ -62,7 +62,9 @@ export async function POST(request: NextRequest) {
   if (body.action === "forgot") {
     const email = str(body.email).toLowerCase();
     const u = isEmail(email) ? users.find((x) => x.username.toLowerCase() === email) : undefined;
-    if (!canSend(email)) return NextResponse.json({ error: "Too many codes asked for. Wait 15 minutes." }, { status: 429 });
+    // a forgot request counts against the IP; its own send bucket, so it cannot block real login codes
+    attempts.set(ip, { count: (entry && entry.resetAt > now ? entry.count : 0) + 1, resetAt: now + WINDOW_MS });
+    if (!canSend(`reset:${email}`)) return NextResponse.json({ error: "Too many codes asked for. Wait 15 minutes." }, { status: 429 });
     if (!u) return NextResponse.json({ ok: true, challenge: newChallenge("none", "reset").id });
     const c = newChallenge(u.id, "reset");
     if (!(await sendCode(u.username, c.code, "reset"))) {
@@ -95,7 +97,7 @@ export async function POST(request: NextRequest) {
   if (!u || !verifyAdminPassword(password, u.passwordHash)) return fail("Wrong email or password.");
 
   if (!isEmail(u.username)) return session(u); // staff account without an email yet
-  if (!canSend(u.username)) return NextResponse.json({ error: "Too many codes asked for. Wait 15 minutes." }, { status: 429 });
+  if (!canSend(`login:${u.username}`)) return NextResponse.json({ error: "Too many codes asked for. Wait 15 minutes." }, { status: 429 });
   const c = newChallenge(u.id, "login");
   if (!(await sendCode(u.username, c.code, "login"))) {
     return NextResponse.json({ error: "Could not send the login code email. Try again in a minute." }, { status: 502 });

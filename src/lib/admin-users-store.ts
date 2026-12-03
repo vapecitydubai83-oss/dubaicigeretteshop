@@ -34,7 +34,7 @@ export function verifyAdminPassword(password: string, stored: string): boolean {
 export async function withOwner(users: AdminUser[]): Promise<AdminUser[]> {
   const email = (process.env.ADMIN_EMAIL || "").trim().toLowerCase();
   const pass = process.env.ADMIN_PASSWORD || "";
-  if (!email || !pass || users.some((u) => u.id === "u-admin")) return users;
+  if (!email || !pass || users.length === 0 || users.some((u) => u.id === "u-admin")) return users;
   const next = [
     ...users,
     { id: "u-admin", username: email, passwordHash: makePasswordHash(pass), role: "admin" as const, displayName: "Store Owner", createdAt: Date.now() },

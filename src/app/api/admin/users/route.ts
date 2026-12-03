@@ -75,6 +75,21 @@ export async function POST(request: NextRequest) {
       );
     }
     const existing = users.find((x) => x.id === u.id);
+    // Email accounts confirm logins by email code: the shared key must not turn one into a password-only
+    // login, and the owner's password changes only by email code or with the current password.
+    const isMail = (s: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(s);
+    if (existing && isMail(existing.username) && !isMail(username)) {
+      return NextResponse.json({ error: "An email account must keep an email address." }, { status: 400 });
+    }
+    if (existing?.id === "u-admin" && (u.password || u.passwordHash || username !== existing.username || u.role !== "admin")) {
+      return NextResponse.json(
+        { error: "The owner's email, role and password change only through Forgot password on the login page." },
+        { status: 403 }
+      );
+    }
+    if (!existing && u.id === "u-admin") {
+      return NextResponse.json({ error: "That account id is reserved." }, { status: 400 });
+    }
 
     let passwordHash = existing?.passwordHash;
     if (typeof u.password === "string" && u.password.length >= 6) {
