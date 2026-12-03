@@ -65,8 +65,14 @@ export async function POST(request: NextRequest) {
     if (!username) {
       return NextResponse.json({ error: "Username is required." }, { status: 400 });
     }
+    // One cleaned id for every check and the write: " u-admin" must not pass the owner checks and then
+    // be trimmed into "u-admin" (security review 2026-12-04). Ids that cleaning would change are refused.
+    const id = cleanStr(u.id, 60) || `u-${Date.now()}`;
+    if (u.id !== undefined && (typeof u.id !== "string" || u.id !== id)) {
+      return NextResponse.json({ error: "Invalid account id." }, { status: 400 });
+    }
     const clash = users.find(
-      (x) => x.username.toLowerCase() === username && x.id !== u.id
+      (x) => x.username.toLowerCase() === username && x.id !== id
     );
     if (clash) {
       return NextResponse.json(
@@ -74,7 +80,7 @@ export async function POST(request: NextRequest) {
         { status: 409 }
       );
     }
-    const existing = users.find((x) => x.id === u.id);
+    const existing = users.find((x) => x.id === id);
     // Email accounts confirm logins by email code: the shared key must not turn one into a password-only
     // login, and the owner's password changes only by email code or with the current password.
     const isMail = (s: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(s);
@@ -87,7 +93,7 @@ export async function POST(request: NextRequest) {
         { status: 403 }
       );
     }
-    if (!existing && u.id === "u-admin") {
+    if (!existing && id === "u-admin") {
       return NextResponse.json({ error: "That account id is reserved." }, { status: 400 });
     }
 
@@ -110,7 +116,7 @@ export async function POST(request: NextRequest) {
     }
 
     const next: AdminUser = {
-      id: cleanStr(u.id, 60) || `u-${Date.now()}`,
+      id,
       username,
       passwordHash,
       role: u.role === "admin" ? "admin" : "manager",
