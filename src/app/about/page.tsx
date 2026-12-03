@@ -3,7 +3,7 @@ import Link from "next/link";
 import { deliveryFacts, H1, H2, Lead, SeoPage } from "@/components/seo-page";
 import { brandGroups, CATEGORY_LABEL } from "@/lib/brands";
 import { formatWhatsAppNumberForLink } from "@/lib/catalog-data";
-import { readSeoStore, SITE_BASE_URL } from "@/lib/seo-meta";
+import { readSeoStore, SITE_BASE_URL, SITE_OG_IMAGES } from "@/lib/seo-meta";
 
 export const dynamic = "force-dynamic"; // contact details and counts come from live settings and catalog
 
@@ -14,7 +14,7 @@ export const metadata: Metadata = {
   title: "About Us & Contact",
   description,
   alternates: { canonical: "/about" },
-  openGraph: { type: "website", title: "About Dubai Cigerette Shop", description, url: "/about" },
+  openGraph: { type: "website", title: "About Dubai Cigerette Shop", description, url: "/about", images: SITE_OG_IMAGES },
 };
 
 export default async function AboutPage() {

@@ -3,7 +3,7 @@ import Link from "next/link";
 import { CartonPriceTable } from "@/components/carton-price-table";
 import { deliveryFacts, H1, H2, Lead, SeoPage, type Faq } from "@/components/seo-page";
 import { aed, brandGroups, priceRange } from "@/lib/brands";
-import { readSeoStore, SITE_BASE_URL } from "@/lib/seo-meta";
+import { readSeoStore, SITE_BASE_URL, SITE_OG_IMAGES } from "@/lib/seo-meta";
 
 export const dynamic = "force-dynamic"; // always the live catalog prices
 
@@ -18,7 +18,7 @@ export async function generateMetadata(): Promise<Metadata> {
     title: `Cigarette Prices in Dubai ${year}: Full Carton List`,
     description,
     alternates: { canonical: "/cigarette-prices-dubai" },
-    openGraph: { type: "website", title: `Cigarette Prices in Dubai ${year}`, description, url: "/cigarette-prices-dubai" },
+    openGraph: { type: "website", title: `Cigarette Prices in Dubai ${year}`, description, url: "/cigarette-prices-dubai", images: SITE_OG_IMAGES },
   };
 }
 

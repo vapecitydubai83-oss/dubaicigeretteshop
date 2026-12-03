@@ -5,7 +5,7 @@ import { ChevronRight } from "lucide-react";
 import { StoreFooter, StoreHeader } from "@/components/store-header";
 import { WhatsAppCartDrawer } from "@/components/whatsapp-cart-drawer";
 import { getPost, postDate, postPath } from "@/lib/blog";
-import { productOgImages, readSeoStore, SITE_BASE_URL } from "@/lib/seo-meta";
+import { pageTitle, productOgImages, readSeoStore, SITE_BASE_URL } from "@/lib/seo-meta";
 
 export const revalidate = 900;
 
@@ -17,7 +17,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { products } = await readSeoStore();
   const images = productOgImages(products.find((p) => p.featured) ?? products[0]);
   return {
-    title: post.title,
+    title: pageTitle(post.title),
     description: post.description,
     keywords: post.keywords,
     alternates: { canonical: postPath(post) },

@@ -222,6 +222,13 @@ export interface HeroImagePreset {
   themeMatch: ThemeId;
 }
 
+// Only a Google link is ever added to customer messages (the setting is free text).
+export function googleReviewLine(url?: string): string {
+  return url && /^https:\/\/(g\.page|maps\.app\.goo\.gl|www\.google\.com|search\.google\.com)\//.test(url)
+    ? ` If you have a moment, a Google review helps us a lot: ${url}`
+    : "";
+}
+
 export function formatWhatsAppNumberForLink(raw: string): string {
   const digits = (raw || "").replace(/\D/g, "");
   if (digits.startsWith("00")) {
@@ -267,6 +274,7 @@ export interface StoreSettings {
   whatsappFloatButtonLabel: string;
   socialLinks: SocialLinks;
   profileLinks?: string[]; // Google Business Profile and directory listings, for schema sameAs (set via the catalog API)
+  googleReviewUrl?: string; // Google Business Profile "Ask for reviews" link, added to the Delivered review request (set via the catalog API)
   navMenuItems: NavMenuItem[];
   footerAboutText: string;
   storeAddressText: string;

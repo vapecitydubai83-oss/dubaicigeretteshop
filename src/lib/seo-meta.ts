@@ -7,6 +7,10 @@ import {
 import { readCatalogStore } from "@/lib/catalog-store";
 
 export const SITE_BASE_URL = "https://dubaicigeretteshop.ae";
+/** Default share picture. A page that sets its own openGraph loses the layout's, so it must pass this. */
+export const SITE_OG_IMAGES = [{ url: `${SITE_BASE_URL}/hero-cigarettes.webp`, width: 1200, height: 630 }];
+/** The layout appends " | Dubai Cigerette Shop" (22 chars); past 65 in all, Google cuts it, so long titles go out alone. */
+export const pageTitle = (t: string) => (t.length + 22 <= 65 ? t : { absolute: clip(t, 60) });
 
 export interface SeoStore {
   products: Product[];

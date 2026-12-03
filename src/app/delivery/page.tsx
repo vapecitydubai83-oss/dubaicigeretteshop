@@ -4,18 +4,18 @@ import { deliveryFacts, H1, H2, Lead, SeoPage } from "@/components/seo-page";
 import { CATEGORY_LABEL } from "@/lib/brands";
 import { formatWhatsAppNumberForLink } from "@/lib/catalog-data";
 import { areaTime, DELIVERY_AREAS, SHARJAH_AJMAN_TIME } from "@/lib/delivery-areas";
-import { readSeoStore, SITE_BASE_URL } from "@/lib/seo-meta";
+import { readSeoStore, SITE_BASE_URL, SITE_OG_IMAGES } from "@/lib/seo-meta";
 
 export const dynamic = "force-dynamic"; // delivery time and fees come from live settings
 
 const description =
-  "Cigarette, IQOS TEREA and vape delivery in Dubai, Sharjah and Ajman, with courier to all Emirates. Areas covered, delivery times, fees and how to order on WhatsApp.";
+  "Cigarette delivery near you in Dubai, Sharjah and Ajman, same day, plus courier to all Emirates. Find your area, delivery time and fee, then order on WhatsApp.";
 
 export const metadata: Metadata = {
-  title: "Cigarette Delivery in Dubai: Areas, Times & Fees",
+  title: { absolute: "Cigarette Delivery in Dubai, Near You | Dubai Cigerette Shop" },
   description,
   alternates: { canonical: "/delivery" },
-  openGraph: { type: "website", title: "Cigarette Delivery in Dubai", description, url: "/delivery" },
+  openGraph: { type: "website", title: "Cigarette Delivery in Dubai, Near You", description, url: "/delivery", images: SITE_OG_IMAGES },
 };
 
 export default async function DeliveryPage() {
@@ -24,6 +24,7 @@ export default async function DeliveryPage() {
   // answers for the delivery searches the shop shows up for in Search Console ("near me", "same day", "tobacco delivery")
   const faqs = [
     { q: "Is there cigarette delivery near me in Dubai?", a: `Yes, if you are in Dubai, Sharjah or Ajman. Send your area or a location pin on WhatsApp and a rider brings the order in ${settings.expressDeliveryMinutes.replace(/\s*mins?$/i, " minutes")} in Dubai (${SHARJAH_AJMAN_TIME} in Sharjah and Ajman).` },
+    { q: "Do you deliver cigarettes in my area?", a: `We deliver across Dubai, Sharjah and Ajman. Areas with their own page and delivery time: ${DELIVERY_AREAS.map((x) => x.name).join(", ")}. Not listed? Send a location pin on WhatsApp. Outside these three Emirates a courier delivers the next day.` },
     { q: "Do you deliver tobacco the same day?", a: "Yes. Orders in Dubai, Sharjah and Ajman are delivered the same day by an express rider. Abu Dhabi, Al Ain, Ras Al Khaimah, Fujairah and Umm Al Quwain get a courier the next day." },
     { q: "What can I order for delivery?", a: "Cigarette cartons, IQOS TEREA sticks, disposable vapes, e-liquids, nicotine pouches and shisha tobacco, all from the same WhatsApp chat. Adults 18 and over only." },
     ...settings.faqs.map((f) => ({ q: f.question, a: f.answer })),
@@ -44,7 +45,7 @@ export default async function DeliveryPage() {
 
   return (
     <SeoPage crumbs={[{ name: "Delivery" }]} faqs={faqs} jsonLd={jsonLd}>
-      <H1>Cigarette Delivery in Dubai and the UAE</H1>
+      <H1>Cigarette Delivery in Dubai, Near You</H1>
       <Lead>
         Dubai Cigerette Shop delivers cigarette cartons, IQOS TEREA, vapes and nicotine pouches to your door. {deliveryFacts(settings)}
       </Lead>

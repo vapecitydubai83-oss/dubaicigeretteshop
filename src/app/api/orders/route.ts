@@ -2,7 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { timingSafeEqual } from "crypto";
 import { mkdir, readFile, rename, writeFile } from "fs/promises";
 import path from "path";
-import { formatWhatsAppNumberForLink, INITIAL_ORDERS, Lead, OrderItem, WhatsAppOrder } from "@/lib/catalog-data";
+import { formatWhatsAppNumberForLink, googleReviewLine, INITIAL_ORDERS, Lead, OrderItem, WhatsAppOrder } from "@/lib/catalog-data";
+import { readCatalogStore } from "@/lib/catalog-store";
 import { withContact } from "@/lib/order-contact";
 import { phoneDigits } from "@/lib/wa-bot";
 import { reviewToken } from "@/lib/reviews";
@@ -94,14 +95,15 @@ const reviewUrl = (orderId: string) => `${SITE}/review/${reviewToken(reviewSecre
 
 // Owner 2026-11-20: after delivery the customer gets a WhatsApp asking for a review (verified buyers only).
 // Sent from the shop's own linked session; skipped when the gateway or a real customer number is missing.
-function askForReview(order: WhatsAppOrder) {
+async function askForReview(order: WhatsAppOrder) {
   const { WA_NOTIFY_URL: url, WA_NOTIFY_KEY: key, WA_NOTIFY_SESSION: session } = process.env;
   const digits = (order.customerPhone || "").replace(/\D/g, "");
   if (!url || !key || !session || digits.length < 9 || !reviewSecret()) return;
   const n = formatWhatsAppNumberForLink(order.customerPhone);
   const first = flat(order.customerName).split(" ")[0];
   const text = `Hi${first && !/guest/i.test(first) ? ` ${first}` : ""}, thank you for your order #${flat(order.id)} from Dubai Cigerette Shop. ` +
-    `How was it? Please rate it here (takes 20 seconds): ${reviewUrl(order.id)}`;
+    `How was it? Please rate it here (takes 20 seconds): ${reviewUrl(order.id)}.` +
+    googleReviewLine((await readCatalogStore().catch(() => null))?.settings?.googleReviewUrl);
   fetch(`${url.replace(/\/$/, "")}/api/messages/${encodeURIComponent(session)}/${encodeURIComponent(`${n}@s.whatsapp.net`)}/send`, {
     method: "POST",
     headers: { "Content-Type": "application/json", "X-API-Key": key },
@@ -334,7 +336,7 @@ export async function POST(request: NextRequest) {
     store.orders = store.orders.map((o) =>
       o.id === body.id ? { ...o, status: body.status! } : o
     );
-    if (before && before.status !== "Delivered" && body.status === "Delivered") askForReview(before);
+    if (before && before.status !== "Delivered" && body.status === "Delivered") void askForReview(before);
   } else if (body.action === "contact" && body.id) {
     // WhatsApp webhook: the customer sent their 1-Click order message, so the order gets their number
     const b = body as { phone?: string; name?: string };

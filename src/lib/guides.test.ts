@@ -17,11 +17,23 @@ assert.ok(isSlim(C[1]) && isSlim(C[3]) && !isSlim(C[0]));
 assert.ok(isMenthol(C[1]) && isMenthol(C[2]) && !isMenthol(C[0]) && !isMenthol(C[3]));
 assert.equal(guideBySlug("nope"), undefined);
 
-const prices = new Set(C.flatMap((p) => [p.cartonPrice, p.fiveCartonPrice]).map(String));
+const V = [
+  { id: "eb", title: "Elf Bar Bc10000 Puffs Disposable Vape", brand: "ELFBAR & HQD", cartonPrice: 40, fiveCartonPrice: 0, category: "vapes", subCategory: "Disposable Vape", inStock: true },
+  { id: "fn", title: "Fummo Nova 50000 Puffs Disposable Vape", brand: "Fummo", cartonPrice: 50, fiveCartonPrice: 0, category: "vapes", inStock: true },
+  { id: "tp", title: "IQOS TEREA Yellow Kyrgyzstan", brand: "IQOS TEREA", cartonPrice: 120, fiveCartonPrice: 0, category: "vapes", subCategory: "Disposable Vape", inStock: true },
+  { id: "pc", title: "OXVA Xlim V3 Top Fill Pod Cartridge", brand: "OXVA", cartonPrice: 41, fiveCartonPrice: 0, category: "vapes", inStock: true },
+] as unknown as Product[];
+const vg = guideBySlug("disposable-vapes-dubai")!;
+assert.deepEqual(vg.pick(V).map((p) => p.id), ["eb", "fn"]); // no TEREA sticks or pod cartridges
+assert.match(vg.faqs(vg.pick(V), V)[2].a, /Fummo Nova.*50,000 puffs/);
+
+const prices = new Set([...C, ...V].flatMap((p) => [p.cartonPrice, p.fiveCartonPrice]).map(String));
 for (const g of GUIDES) {
-  const list = g.pick(C);
+  const all = g.category === "vapes" ? V : C;
+  const list = g.pick(all);
   assert.ok(list.length > 0, g.slug);
-  const text = [g.title, g.description, g.lead(list, C), ...g.faqs(list, C).flatMap((f) => [f.q, f.a])].join(" ");
+  assert.ok(g.title.length <= 60, `${g.slug}: title too long for Google`);
+  const text = [g.title, g.description, g.lead(list, all), ...g.faqs(list, all).flatMap((f) => [f.q, f.a])].join(" ");
   for (const n of text.match(/AED (\d+)/g) || []) assert.ok(prices.has(n.slice(4)), `${g.slug}: ${n} not in the catalog`);
   assert.doesNotMatch(text, /genuine|authentic|best price|lowest in dubai/i, g.slug);
 }

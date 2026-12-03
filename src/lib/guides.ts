@@ -7,7 +7,8 @@ export interface Guide {
   slug: string;
   title: string; // <title> and H1
   description: string; // meta description
-  pick: (cigs: Product[]) => Product[]; // which cartons the page lists, in order
+  category?: "vapes"; // catalog category the page lists (default cigarettes, priced per carton)
+  pick: (products: Product[]) => Product[]; // which products the page lists, in order
   lead: (list: Product[], all: Product[]) => string;
   faqs: (list: Product[], all: Product[]) => { q: string; a: string }[];
 }
@@ -18,6 +19,11 @@ const range = (list: Product[]) => priceRange(list[0].cartonPrice, list[list.len
 
 export const isSlim = (p: Product) => p.flavor === "Super Slim" || /\b(super ?slims?|slims?|nano|compact)\b/i.test(p.title) || ["ESSE", "Vogue", "Mond"].includes(p.brand);
 export const isMenthol = (p: Product) => p.flavor === "Menthol & Ice" || /menthol|menthe|\bice\b|\bmint\b|switch|change|fusion/i.test(p.title);
+
+// Vape devices, pods and TEREA sticks also sit in the vapes category: keep only single-use vapes.
+export const isDisposable = (p: Product) =>
+  (p.subCategory === "Disposable Vape" || /disposable|puffs/i.test(p.title)) && !/terea|cartridge|\bpods?\b|kit|device/i.test(p.title);
+export const puffs = (p: Product) => Number((p.title.match(/(\d[\d,]*)\s*puffs/i)?.[1] || "0").replace(/,/g, ""));
 
 export const GUIDES: Guide[] = [
   {
@@ -64,6 +70,20 @@ export const GUIDES: Guide[] = [
     faqs: (l) => { const b = brandGroups(l); return [
       { q: "Which cigarette brands are sold in the UAE?", a: `At Dubai Cigerette Shop: ${b.map((g) => g.name).join(", ")}.` },
       { q: "Which brand has the most choices?", a: `${b[0].name}, with ${b[0].products.length} variants from ${priceRange(b[0].min, b[0].max)} a carton.` },
+    ]; },
+  },
+  {
+    slug: "disposable-vapes-dubai",
+    title: "Disposable Vapes in Dubai: Prices and Delivery",
+    description: "Disposable vapes we deliver in Dubai and Sharjah: Elf Bar, HQD, Vozol, Fummo, Al Fakher and more, with live prices per vape.",
+    category: "vapes",
+    pick: (v) => v.filter(isDisposable).sort(byPrice),
+    lead: (l) => { const b = brandGroups(l); return `We stock ${l.length} disposable vapes from ${b.slice(0, 5).map((g) => g.name).join(", ")} and more, priced ${range(l)} each. The price is per vape; the puff count is in each name.`; },
+    faqs: (l) => { const top = [...l].sort((a, b) => puffs(b) - puffs(a))[0]; return [
+      { q: "Which disposable vapes can I buy in Dubai?", a: `Our disposable vapes include ${names(l, 6)}.` },
+      { q: "What is the lowest priced disposable vape?", a: `In our catalog today it is ${l[0].title} at ${aed(l[0].cartonPrice)}.` },
+      ...(puffs(top) ? [{ q: "Which disposable vape lasts the longest?", a: `${top.title}, rated at ${puffs(top).toLocaleString("en-US")} puffs, at ${aed(top.cartonPrice)}. The puff count is the maker's figure; real use varies.` }] : []),
+      { q: "Can you deliver a vape near me?", a: "Yes, in Dubai, Sharjah and Ajman by express rider the same day, and by courier to the other Emirates. Adults 18 and over only." },
     ]; },
   },
 ];

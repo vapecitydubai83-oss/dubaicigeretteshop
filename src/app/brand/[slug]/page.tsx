@@ -4,7 +4,7 @@ import { notFound } from "next/navigation";
 import { ProductCard } from "@/components/product-card";
 import { deliveryFacts, H1, H2, Lead, SeoPage, type Faq } from "@/components/seo-page";
 import { aed, brandGroups, CATEGORY_LABEL, priceRange } from "@/lib/brands";
-import { clip, productOgImages, readSeoStore, SITE_BASE_URL } from "@/lib/seo-meta";
+import { clip, pageTitle, productOgImages, readSeoStore, SITE_BASE_URL } from "@/lib/seo-meta";
 
 export const dynamic = "force-dynamic"; // prices and stock come from the live admin catalog
 
@@ -32,7 +32,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   );
   const images = productOgImages(brand.products.find((p) => p.customImageUrl || p.galleryImages?.length));
   return {
-    title,
+    title: pageTitle(title),
     description,
     alternates: { canonical: `/brand/${brand.slug}` },
     openGraph: { type: "website", title, description, url: `/brand/${brand.slug}`, images },

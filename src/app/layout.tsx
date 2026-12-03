@@ -8,7 +8,7 @@ import "./globals.css";
 import { StoreProvider } from "@/context/store-context";
 import WaClickTracker from "@/components/wa-click-tracker";
 import { INITIAL_PRODUCTS, INITIAL_SETTINGS, type Product } from "@/lib/catalog-data";
-import { clip, readSeoStore, SITE_BASE_URL } from "@/lib/seo-meta";
+import { clip, readSeoStore, SITE_BASE_URL, SITE_OG_IMAGES } from "@/lib/seo-meta";
 import { readCatalogStore } from "@/lib/catalog-store";
 
 // Metadata must be generated per request: the admin catalog store's settings
@@ -42,7 +42,7 @@ export async function generateMetadata(): Promise<Metadata> {
     160
   );
   // the homepage's own cigarette picture, so shares and Google show cigarettes
-  const images = [{ url: `${SITE_BASE_URL}/hero-cigarettes.webp`, width: 1200, height: 630 }];
+  const images = SITE_OG_IMAGES;
   return {
     metadataBase: new URL(SITE_BASE_URL),
     title: {

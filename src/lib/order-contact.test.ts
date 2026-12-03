@@ -32,3 +32,13 @@ assert.equal(withContact(old, [], "EC-1234-AB12CD", "971501234567", "X"), null);
 for (let i = 0; i < 200; i++) assert.match(oneClickOrderId(), /^EC-\d{4}-[A-Z0-9]{6}$/);
 assert.equal(orderRefIn(`Order Reference: *#${"EC-5555-ZZ23AB"}*`), "EC-5555-ZZ23AB");
 console.log("order-contact ok");
+
+// Google review line: only Google links reach customer messages (PLAN 74x2)
+import { googleReviewLine } from "./catalog-data.ts";
+assert.equal(googleReviewLine(""), "");
+assert.equal(googleReviewLine(undefined), "");
+assert.equal(googleReviewLine("https://evil.example/x"), "");
+assert.equal(googleReviewLine("http://g.page/r/abc/review"), "");
+assert.match(googleReviewLine("https://g.page/r/abc/review"), /Google review.*https:\/\/g\.page\/r\/abc\/review$/);
+assert.match(googleReviewLine("https://search.google.com/local/writereview?placeid=X"), /placeid=X$/);
+console.log("google review line ok");

@@ -39,6 +39,7 @@ import {
   BrandName,
   DUBAI_AREAS,
   formatWhatsAppNumberForLink,
+  googleReviewLine,
   HERO_IMAGE_PRESETS,
   INITIAL_NAV_MENU,
   NavMenuItem,
@@ -2909,7 +2910,7 @@ export default function AdminDashboardPage() {
                         href={`https://wa.me/${formatWhatsAppNumberForLink(
                           order.customerPhone
                         )}?text=${encodeURIComponent(
-                          `Hi ${order.customerName}, thank you for your order #${order.id} from ${settings.storeName}. How was it? Please rate it here (takes 20 seconds): ${order.reviewUrl}`
+                          `Hi ${order.customerName}, thank you for your order #${order.id} from ${settings.storeName}. How was it? Please rate it here (takes 20 seconds): ${order.reviewUrl}.${googleReviewLine(settings.googleReviewUrl)}`
                         )}`}
                         target="_blank"
                         rel="noopener noreferrer"

@@ -6,7 +6,7 @@ import { H1, H2, Lead, SeoPage, type Faq } from "@/components/seo-page";
 import { brandGroups, priceRange } from "@/lib/brands";
 import { formatWhatsAppNumberForLink } from "@/lib/catalog-data";
 import { areaBySlug, areaTime, DELIVERY_AREAS } from "@/lib/delivery-areas";
-import { clip, readSeoStore, SITE_BASE_URL } from "@/lib/seo-meta";
+import { clip, readSeoStore, SITE_BASE_URL, SITE_OG_IMAGES } from "@/lib/seo-meta";
 
 export const dynamic = "force-dynamic"; // delivery time, fees and prices come from live settings and catalog
 
@@ -24,7 +24,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
     158
   );
   const url = `/delivery/${area.slug}`;
-  return { title, description, alternates: { canonical: url }, openGraph: { type: "website", title, description, url } };
+  return { title, description, alternates: { canonical: url }, openGraph: { type: "website", title, description, url, images: SITE_OG_IMAGES } };
 }
 
 export default async function AreaPage({ params }: Props) {
