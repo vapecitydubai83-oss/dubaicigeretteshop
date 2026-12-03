@@ -46,15 +46,9 @@ export function SeoAeoGeoSection({
         openingHours: "Mo-Su 00:00-23:59",
         address: {
           "@type": "PostalAddress",
-          streetAddress: "Sheikh Mohammed bin Rashid Blvd, Downtown Dubai",
           addressLocality: "Dubai",
           addressRegion: "Dubai",
           addressCountry: "AE",
-        },
-        geo: {
-          "@type": "GeoCoordinates",
-          latitude: 25.1972,
-          longitude: 55.2744,
         },
         areaServed: DUBAI_AREAS.map((area) => ({
           "@type": "City",

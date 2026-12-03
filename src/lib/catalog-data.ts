@@ -403,8 +403,9 @@ export const INITIAL_SETTINGS: StoreSettings = {
   navMenuItems: INITIAL_NAV_MENU,
   footerAboutText:
     "Dubai's #1 24/7 Online Cigarette Carton Store (dubaicigeretteshop.ae — Marlboro, Dunhill, Davidoff, ESSE, Winston, Parliament) plus Heated Tobacco, Nicotine Pouches & Vapes. 45–75 minute express delivery across Dubai, Sharjah & Ajman — next-day courier to Abu Dhabi, Al Ain, RAK, Fujairah & UAQ.",
+  // Owner 2026-12-03: matches the Google Business Profile (service-area business, no public address)
   storeAddressText:
-    "Downtown Boulevard & Dragon Mart Hub, Dubai, United Arab Emirates",
+    "Delivery only (no walk-in shop) across Dubai and Sharjah, United Arab Emirates",
   whatsappBot: {
     enabled: true,
     botName: "Dubai Cigerette Shop Automated WhatsApp Concierge",

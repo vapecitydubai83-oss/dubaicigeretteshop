@@ -1068,7 +1068,7 @@ export function StoreFooter() {
               <MapPin className="w-4 h-4 text-[#F4B143] shrink-0" />
               <span>
                 {settings.storeAddressText ||
-                  "Downtown Boulevard & Dragon Mart Hub, Dubai, UAE"}
+                  "Delivery only (no walk-in shop) across Dubai and Sharjah, United Arab Emirates"}
               </span>
             </div>
           </div>

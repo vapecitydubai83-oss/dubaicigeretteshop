@@ -88,8 +88,6 @@ export async function generateMetadata(): Promise<Metadata> {
     other: {
       "geo.region": "AE-DU",
       "geo.placename": "Dubai, United Arab Emirates",
-      "geo.position": "25.1972;55.2744",
-      ICBM: "25.1972, 55.2744",
     },
   };
 }
