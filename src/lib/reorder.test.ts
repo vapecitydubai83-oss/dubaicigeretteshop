@@ -1,6 +1,6 @@
 // run: node src/lib/reorder.test.ts
 import assert from "node:assert/strict";
-import { dueCustomers, firstName, orderTime, phoneKey, reminderText, replyKind, sentToday, SIGN, type ROStore } from "./reorder.ts";
+import { nextSlot, dueCustomers, firstName, orderTime, phoneKey, reminderText, replyKind, sentToday, SIGN, type ROStore } from "./reorder.ts";
 
 const DAY = 86400000;
 const now = Date.UTC(2026, 11, 12, 8, 0); // 12 Dec 2026 12:00 Dubai
@@ -16,7 +16,7 @@ const products = {
 };
 const o = (id: string, phone: string, daysAgo: number, pid: string, status = "Delivered") =>
   ({ id, status, customerName: "Sara Khan", customerPhone: phone, placedAt: now - daysAgo * DAY, items: [{ productId: pid, title: "", quantity: 1 }] });
-const store = (): ROStore => ({ sent: {}, stop: {}, listDay: "", newItemId: "maz" });
+const store = (): ROStore => ({ sent: {}, stop: {}, listDay: "", newItemId: "maz", queue: [], lastSendAt: 0 });
 
 const orders = [
   o("A", "0501110001", 12, "marl"), // cartons, 12 days: due
@@ -49,4 +49,11 @@ assert.equal(replyKind("١"), "same");
 assert.equal(replyKind("2"), "new");
 assert.equal(replyKind("1 carton marlboro"), null);
 assert.equal(sentToday({ ...store(), sent: { a: { at: now - 3600000, orderId: "x" }, b: { at: now - DAY, orderId: "y" } } }, now), 1);
+const H = 3600000;
+assert.equal(nextSlot(0, now), now); // 12:00 Dubai, nothing sent: now
+assert.equal(nextSlot(now - 20 * 60000, now), now + 40 * 60000); // last one 20 min ago: wait to the full hour
+const late = Date.UTC(2026, 11, 12, 16, 30); // 20:30 Dubai -> +1 h = 21:30 is outside: next day 10:00
+assert.equal(nextSlot(late, late), Date.UTC(2026, 11, 13, 6, 0));
+assert.equal(nextSlot(0, Date.UTC(2026, 11, 12, 2, 0)), Date.UTC(2026, 11, 12, 6, 0)); // 06:00 Dubai -> 10:00
+assert.equal(nextSlot(now, now + 3 * H), now + 3 * H);
 console.log("reorder: all checks passed");

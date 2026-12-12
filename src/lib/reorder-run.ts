@@ -3,26 +3,24 @@ import path from "path";
 import { readCatalogStore } from "./catalog-store";
 import { SAFE_ID, tgApi } from "./shop-telegram";
 import {
-  DAY_MAX, Due, ROOrder, ROProduct, ROStore, SIGN, dubaiDay, dueCustomers, phoneKey, reminderText, replyKind, sentToday,
+  DAY_MAX, Due, ROOrder, ROProduct, ROStore, SIGN, dubaiDay, dueCustomers, nextSlot, phoneKey, reminderText, replyKind, sentToday,
 } from "./reorder";
 
 // PLAN 74z runner: once a Dubai day (from 11:00) the due customers go to the shop Telegram, one message each with the
-// exact WhatsApp text and Send / Skip buttons. Send = WhatsApp from the shop session. Replies 1/2/STOP are handled
+// exact WhatsApp text and Send / Skip buttons. Send = queued; one WhatsApp per hour from the shop session (owner rule). Replies 1/2/STOP are handled
 // by the WhatsApp webhook through handleReorderReply. Store: uploads/_store/reorder.json.
 const DIR = path.join(process.cwd(), "public", "uploads", "_store");
 const FILE = path.join(DIR, "reorder.json");
 const ORDERS = path.join(DIR, "orders.json");
 const LIST_HOUR = 11;
-const SEND_GAP_MS = 30 * 1000; // taps closer than this are refused, so sends stay spaced
 const REPLY_WINDOW_MS = 7 * 86400000;
-let lastSendAt = 0;
 
 async function readStore(): Promise<ROStore> {
   try {
     const j = JSON.parse(await readFile(FILE, "utf-8"));
-    return { sent: j.sent || {}, stop: j.stop || {}, listDay: j.listDay || "", newItemId: j.newItemId ?? "mazaya-cloud-aura-50000-puffs-disposable-vape" };
+    return { sent: j.sent || {}, stop: j.stop || {}, listDay: j.listDay || "", newItemId: j.newItemId ?? "mazaya-cloud-aura-50000-puffs-disposable-vape", queue: j.queue || [], lastSendAt: j.lastSendAt || 0 };
   } catch {
-    return { sent: {}, stop: {}, listDay: "", newItemId: "mazaya-cloud-aura-50000-puffs-disposable-vape" };
+    return { sent: {}, stop: {}, listDay: "", newItemId: "mazaya-cloud-aura-50000-puffs-disposable-vape", queue: [], lastSendAt: 0 };
   }
 }
 let queue: Promise<unknown> = Promise.resolve();
@@ -59,6 +57,7 @@ const buttons = (phone: string) => ({ inline_keyboard: [[
 
 // called by shop-watch every 5 minutes
 export async function reorderTick(now = Date.now()) {
+  await sendQueued(now);
   if (!process.env.TG_NOTIFY_TOKEN || !ownerChats().length) return;
   const day = dubaiDay(now);
   if (new Date(now + 4 * 3600000).getUTCHours() < LIST_HOUR) return;
@@ -88,22 +87,44 @@ async function waSend(phone: string, text: string): Promise<boolean> {
   return !!r?.ok;
 }
 
-// Telegram button r|<phone>|s (send) or r|<phone>|k (skip). Returns the toast text; edits nothing itself.
+const hhmm = (t: number) => new Date(t).toLocaleString("en-AE", { timeZone: "Asia/Dubai", weekday: "short", hour: "2-digit", minute: "2-digit" });
+const tgNote = (text: string) => { for (const chat_id of ownerChats()) tgApi("sendMessage", { chat_id, text }).catch(() => null); };
+
+// Telegram button r|<phone>|s (queue it) or r|<phone>|k (skip). The send itself happens in sendQueued, one per hour.
 export async function reorderButton(phone: string, action: string, now = Date.now()): Promise<{ toast: string; done?: string }> {
   if (action === "k") return { toast: "Skipped.", done: "⏭ Skipped (no message sent)." };
   if (action !== "s") return { toast: "Unknown button." };
-  if (now - lastSendAt < SEND_GAP_MS) return { toast: "Wait 30 seconds between sends (keeps the shop number safe)." };
   const { orders, products } = await load();
+  const s0 = await readStore();
+  if (!dueCustomers(orders, products, s0, now).some((x) => x.phone === phone)) {
+    return { toast: "Not due any more (already sent, STOP, or ordered again).", done: "ℹ️ Not sent: no longer due." };
+  }
+  const at = await update((s) => {
+    const q = s.queue.find((x) => x.phone === phone);
+    if (q) return q.at;
+    const t = nextSlot(Math.max(s.lastSendAt, ...s.queue.map((x) => x.at)), now);
+    s.queue.push({ phone, at: t });
+    return t;
+  });
+  return { toast: `Queued: goes out ${hhmm(at)}.`, done: `🕐 Queued: goes out ${hhmm(at)} (one reminder per hour, 10:00-21:00).` };
+}
+
+// every 5 min: send the first queued reminder whose slot has come (never two within an hour)
+async function sendQueued(now: number) {
   const s = await readStore();
-  if (sentToday(s, now) >= DAY_MAX) return { toast: `Daily limit of ${DAY_MAX} reached. Send the rest tomorrow.` };
-  const d = dueCustomers(orders, products, s, now).find((x) => x.phone === phone);
-  if (!d) return { toast: "Not due any more (already sent, STOP, or ordered again).", done: "ℹ️ Not sent: no longer due." };
-  lastSendAt = now;
+  const q = s.queue[0];
+  if (!q || q.at > now || nextSlot(s.lastSendAt, now) > now || sentToday(s, now) >= DAY_MAX) return;
+  const { orders, products } = await load();
+  const d = dueCustomers(orders, products, s, now).find((x) => x.phone === q.phone);
+  if (!d) { await update((st) => { st.queue = st.queue.filter((x) => x.phone !== q.phone); }); return; } // STOP / ordered meanwhile
   const text = reminderText(d, products, s);
-  if (!(await waSend(phone, text))) { lastSendAt = 0; return { toast: "WhatsApp did not send. Is the shop WhatsApp connected?" }; }
-  await update((st) => { st.sent[phone] = { at: now, orderId: d.order.id }; });
-  const when = new Date(now).toLocaleTimeString("en-AE", { timeZone: "Asia/Dubai", hour: "2-digit", minute: "2-digit" });
-  return { toast: "Sent.", done: `✅ Sent on WhatsApp at ${when}.` };
+  await update((st) => { st.lastSendAt = now; }); // also on failure: a failing gateway is not retried every 5 min
+  if (!(await waSend(q.phone, text))) { tgNote(`⚠️ Reorder reminder to +${q.phone} did not send (shop WhatsApp not connected?). It will try again in an hour.`); return; }
+  await update((st) => {
+    st.sent[q.phone] = { at: now, orderId: d.order.id };
+    st.queue = st.queue.filter((x) => x.phone !== q.phone);
+  });
+  tgNote(`✅ Reorder reminder sent on WhatsApp to ${d.name.replace(/[\x00-\x1f]+/g, " ").slice(0, 40)} · +${q.phone}.`);
 }
 
 export const isReminderEcho = (text: string) => text.endsWith(SIGN) && text.includes("STOP");

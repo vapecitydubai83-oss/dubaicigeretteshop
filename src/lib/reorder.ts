@@ -10,6 +10,8 @@ export interface ROStore {
   stop: Record<string, number>; // phone -> when they said STOP (never message again)
   listDay: string; // Dubai day the due list last went to Telegram
   newItemId: string; // product offered to vape buyers as "new" (message 2); "" = none
+  queue: { phone: string; at: number }[]; // Send taps waiting for their slot
+  lastSendAt: number;
 }
 export interface Due { phone: string; name: string; order: ROOrder; days: number; vape: boolean }
 
@@ -20,6 +22,22 @@ export const MAX_AGE_DAYS = 60; // older buyers are not chased
 export const GAP_DAYS = 30; // at most one reminder a month per customer
 export const DAY_MAX = 20; // reminders sent per Dubai day
 export const SIGN = "— Dubai Cigerette Shop";
+// owner 2026-12-12: "send slowly ... one WhatsApp chat in 1 hour": one reminder per hour, only 10:00-21:00 Dubai
+export const GAP_MS = 3600000;
+export const SEND_FROM = 10;
+export const SEND_TO = 21;
+
+// earliest time a reminder may go out: an hour after the previous one, inside the daily window
+export function nextSlot(prev: number, now: number): number {
+  let t = Math.max(now, prev + GAP_MS);
+  const h = new Date(t + 4 * 3600000).getUTCHours();
+  if (h >= SEND_TO || h < SEND_FROM) {
+    const d = new Date(t + 4 * 3600000);
+    if (h >= SEND_TO) d.setUTCDate(d.getUTCDate() + 1);
+    t = Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate(), SEND_FROM) - 4 * 3600000;
+  }
+  return t;
+}
 
 // UAE numbers in any spelling -> 9715XXXXXXXX; anything else -> its digits ("" when too short)
 export function phoneKey(raw: string): string {
