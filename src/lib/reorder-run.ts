@@ -7,7 +7,7 @@ import {
 } from "./reorder";
 
 // PLAN 74z runner: once a Dubai day (from 11:00) the due customers go to the shop Telegram, one message each with the
-// exact WhatsApp text and Send / Skip buttons. Send = queued; one WhatsApp per hour from the shop session (owner rule). Replies 1/2/STOP are handled
+// exact WhatsApp text; they are queued automatically and go out one per hour from the shop session (owner rules). Replies 1/2/STOP are handled
 // by the WhatsApp webhook through handleReorderReply. Store: uploads/_store/reorder.json.
 const DIR = path.join(process.cwd(), "public", "uploads", "_store");
 const FILE = path.join(DIR, "reorder.json");
@@ -46,29 +46,38 @@ async function load() {
 const list = (v = "") => v.split(",").map((c) => c.trim()).filter(Boolean);
 const ownerChats = () => Array.from(new Set([...list(process.env.TG_NOTIFY_CHATS), ...list(process.env.TG_ESCALATE_CHATS)]));
 
-function card(d: Due, text: string) {
-  return `🔁 Reorder reminder: ${d.name.replace(/[\x00-\x1f]+/g, " ").slice(0, 40)} · +${d.phone}\n` +
-    `Last delivered order #${d.order.id}, ${d.days} days ago.\nThis WhatsApp goes out when you tap Send:\n\n${text}`;
-}
-const buttons = (phone: string) => ({ inline_keyboard: [[
-  { text: "📤 Send on WhatsApp", callback_data: `r|${phone}|s` },
-  { text: "Skip", callback_data: `r|${phone}|k` },
-]] });
+const hhmm = (t: number) => new Date(t).toLocaleString("en-AE", { timeZone: "Asia/Dubai", weekday: "short", hour: "2-digit", minute: "2-digit" });
+const tgNote = (text: string) => { for (const chat_id of ownerChats()) tgApi("sendMessage", { chat_id, text }).catch(() => null); };
 
-// called by shop-watch every 5 minutes
+// owner 2026-12-12 "it should be automatic. from vps": no tap needed. Telegram only shows what is queued, with a
+// "Don't send" button to take one customer out.
+function card(d: Due, text: string, at: number) {
+  return `🔁 Reorder reminder queued: ${d.name.replace(/[\x00-\x1f]+/g, " ").slice(0, 40)} · +${d.phone}\n` +
+    `Last delivered order #${d.order.id}, ${d.days} days ago. Goes out automatically ${hhmm(at)}:\n\n${text}`;
+}
+const buttons = (phone: string) => ({ inline_keyboard: [[{ text: "🚫 Don't send", callback_data: `r|${phone}|k` }]] });
+
+// called by shop-watch every 5 minutes: send what is due in the queue; from 11:00 Dubai, once a day, queue the due customers
 export async function reorderTick(now = Date.now()) {
   await sendQueued(now);
-  if (!process.env.TG_NOTIFY_TOKEN || !ownerChats().length) return;
   const day = dubaiDay(now);
   if (new Date(now + 4 * 3600000).getUTCHours() < LIST_HOUR) return;
   const go = await update((s) => (s.listDay === day ? false : ((s.listDay = day), true)));
   if (!go) return;
   const { orders, products } = await load();
+  const added = await update((s) => {
+    const out: { d: Due; at: number }[] = [];
+    for (const d of dueCustomers(orders, products, s, now).slice(0, DAY_MAX)) {
+      if (!SAFE_ID.test(d.phone) || s.queue.some((x) => x.phone === d.phone)) continue;
+      const at = nextSlot(Math.max(s.lastSendAt, ...s.queue.map((x) => x.at)), now);
+      s.queue.push({ phone: d.phone, at });
+      out.push({ d, at });
+    }
+    return out;
+  });
   const s = await readStore();
-  const due = dueCustomers(orders, products, s, now).slice(0, DAY_MAX);
-  for (const d of due) {
-    if (!SAFE_ID.test(d.phone)) continue;
-    const text = card(d, reminderText(d, products, s));
+  for (const { d, at } of added) {
+    const text = card(d, reminderText(d, products, s), at);
     for (const chat_id of ownerChats()) {
       await tgApi("sendMessage", { chat_id, text, disable_web_page_preview: true, reply_markup: buttons(d.phone) }).catch(() => null);
     }
@@ -87,26 +96,15 @@ async function waSend(phone: string, text: string): Promise<boolean> {
   return !!r?.ok;
 }
 
-const hhmm = (t: number) => new Date(t).toLocaleString("en-AE", { timeZone: "Asia/Dubai", weekday: "short", hour: "2-digit", minute: "2-digit" });
-const tgNote = (text: string) => { for (const chat_id of ownerChats()) tgApi("sendMessage", { chat_id, text }).catch(() => null); };
-
-// Telegram button r|<phone>|s (queue it) or r|<phone>|k (skip). The send itself happens in sendQueued, one per hour.
-export async function reorderButton(phone: string, action: string, now = Date.now()): Promise<{ toast: string; done?: string }> {
-  if (action === "k") return { toast: "Skipped.", done: "⏭ Skipped (no message sent)." };
-  if (action !== "s") return { toast: "Unknown button." };
-  const { orders, products } = await load();
-  const s0 = await readStore();
-  if (!dueCustomers(orders, products, s0, now).some((x) => x.phone === phone)) {
-    return { toast: "Not due any more (already sent, STOP, or ordered again).", done: "ℹ️ Not sent: no longer due." };
-  }
-  const at = await update((s) => {
-    const q = s.queue.find((x) => x.phone === phone);
-    if (q) return q.at;
-    const t = nextSlot(Math.max(s.lastSendAt, ...s.queue.map((x) => x.at)), now);
-    s.queue.push({ phone, at: t });
-    return t;
+// Telegram button r|<phone>|k: take that customer out of the queue (and skip this reminder)
+export async function reorderButton(phone: string, action: string): Promise<{ toast: string; done?: string }> {
+  if (action !== "k") return { toast: "Unknown button." };
+  const was = await update((st) => {
+    const had = st.queue.some((x) => x.phone === phone);
+    st.queue = st.queue.filter((x) => x.phone !== phone);
+    return had;
   });
-  return { toast: `Queued: goes out ${hhmm(at)}.`, done: `🕐 Queued: goes out ${hhmm(at)} (one reminder per hour, 10:00-21:00).` };
+  return was ? { toast: "Will not be sent.", done: "🚫 Not sent (taken out of the queue)." } : { toast: "Already sent or not queued.", done: "ℹ️ Nothing to cancel: already sent or not queued." };
 }
 
 // every 5 min: send the first queued reminder whose slot has come (never two within an hour)
