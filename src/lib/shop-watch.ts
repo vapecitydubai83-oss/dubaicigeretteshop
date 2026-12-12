@@ -1,6 +1,7 @@
 import { readFile } from "fs/promises";
 import path from "path";
 import { telegramShop } from "./shop-telegram";
+import { reorderTick } from "./reorder-run";
 
 // Owner 2026-12-01: every 5 minutes (started once per server by src/instrumentation.ts)
 //  1. chase orders still "New WhatsApp Lead" 15 and 45 minutes after they were placed (45 min also -> TG_ESCALATE_CHATS);
@@ -108,6 +109,7 @@ export function startShopWatch() {
   const tick = () => {
     checkOrders().catch((e) => console.error("order reminders:", e?.message || e));
     checkWhatsApp().catch((e) => console.error("whatsapp watch:", e?.message || e));
+    reorderTick().catch((e) => console.error("reorder reminders:", e?.message || e)); // PLAN 74z: daily due list at 11:00 Dubai
   };
   setTimeout(tick, 60 * 1000);
   setInterval(tick, EVERY_MS);

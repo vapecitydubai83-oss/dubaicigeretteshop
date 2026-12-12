@@ -2,7 +2,9 @@ import { NextRequest, NextResponse } from "next/server";
 import { createHmac, timingSafeEqual } from "crypto";
 import { runTurn } from "@/lib/bot-turn";
 import { orderRefIn } from "@/lib/order-contact";
-import { addMsg, chatOf, update } from "@/lib/wa-bot-store";
+import { addMsg, chatOf, readBotStore, update } from "@/lib/wa-bot-store";
+import { handleReorderReply, isReminderEcho } from "@/lib/reorder-run";
+import { telegramShop } from "@/lib/shop-telegram";
 
 // WhatsApp auto-replies for the shop number. The WhatsApp gateway (WA-AKG, session WA_NOTIFY_SESSION)
 // POSTs every message here, signed with WA_BOT_SECRET (X-Webhook-Signature: sha256=<hmac of the body>).
@@ -78,6 +80,7 @@ async function handle(ev: { event?: string; sessionId?: string; data?: Record<st
 
   if (ev.event === "message.sent" || d.key?.fromMe) {
     if (text.includes("dubaicigeretteshop.ae/review/")) return; // automatic review request, not staff typing
+    if (isReminderEcho(text)) return; // reorder reminder the owner sent from Telegram (PLAN 74z), not staff typing
     // the bot's own replies come back here too; anything else was typed by staff: the bot steps back
     await update((s) => {
       const c = s.chats[jid];
@@ -94,6 +97,23 @@ async function handle(ev: { event?: string; sessionId?: string; data?: Record<st
 
   const ref = orderRefIn(text);
   if (ref) await linkOrder(ref, phoneOf(jid), String(d.pushName || ""));
+
+  // PLAN 74z: answers to a reorder reminder (1 / 2 / STOP) are handled here, the bot stays out of them
+  if (phoneOf(jid)) {
+    const openOrder = !!(await readBotStore()).chats[jid]?.order;
+    const ro = await handleReorderReply(phoneOf(jid), String(d.pushName || ""), text, openOrder).catch(() => null);
+    if (ro) {
+      await update((s) => {
+        const c = chatOf(s, jid, String(d.pushName || ""));
+        addMsg(c, "customer", text, now);
+        addMsg(c, "bot", ro.reply, Date.now());
+        if (ro.alert) { c.pausedUntil = Date.now() + PAUSE_MS; c.needsPerson = true; }
+      });
+      await send(jid, ro.reply);
+      if (ro.alert) telegramShop(ro.alert);
+      return;
+    }
+  }
 
   const type = String(d.type || "TEXT");
   // step 1 (short, under the store lock): record the message, apply the limits, read the chat's order

@@ -1,0 +1,128 @@
+// Reorder reminders on WhatsApp (owner 2026-12-12, PLAN 74z): delivered buyers get ONE message when their last
+// order should be running out, in Gulf Arabic + English. Pure logic here (tested by reorder.test.ts);
+// sending, stores and Telegram are in reorder-run.ts. Nothing goes out unless the owner taps Send in Telegram.
+
+export interface ROItem { productId: string; title: string; quantity: number; flavor?: string }
+export interface ROOrder { id: string; status: string; customerName: string; customerPhone: string; placedAt?: number; createdAt?: string; items: ROItem[] }
+export interface ROProduct { id: string; title: string; category: string; cartonPrice: number; inStock?: boolean; flavorOptions?: string[] }
+export interface ROStore {
+  sent: Record<string, { at: number; orderId: string }>; // phone -> last reminder
+  stop: Record<string, number>; // phone -> when they said STOP (never message again)
+  listDay: string; // Dubai day the due list last went to Telegram
+  newItemId: string; // product offered to vape buyers as "new" (message 2); "" = none
+}
+export interface Due { phone: string; name: string; order: ROOrder; days: number; vape: boolean }
+
+const DAY = 86400000;
+export const CARTON_DAYS = 10;
+export const VAPE_DAYS = 21;
+export const MAX_AGE_DAYS = 60; // older buyers are not chased
+export const GAP_DAYS = 30; // at most one reminder a month per customer
+export const DAY_MAX = 20; // reminders sent per Dubai day
+export const SIGN = "— Dubai Cigerette Shop";
+
+// UAE numbers in any spelling -> 9715XXXXXXXX; anything else -> its digits ("" when too short)
+export function phoneKey(raw: string): string {
+  let d = (raw || "").replace(/\D/g, "");
+  if (d.startsWith("00")) d = d.slice(2);
+  if (/^05\d{8}$/.test(d)) d = "971" + d.slice(1);
+  if (/^5\d{8}$/.test(d)) d = "971" + d;
+  return d.length >= 9 && d.length <= 15 ? d : "";
+}
+
+// createdAt is "dd/mm/yyyy, h:mm:ss AM" (en-GB, Dubai time) on old orders without placedAt
+export function orderTime(o: ROOrder): number {
+  if (typeof o.placedAt === "number") return o.placedAt;
+  const m = /^(\d{1,2})\/(\d{1,2})\/(\d{4}),?\s+(\d{1,2}):(\d{2})(?::(\d{2}))?\s*([AP]M)?/i.exec(o.createdAt || "");
+  if (!m) return 0;
+  let h = +m[4] % 12;
+  if (/pm/i.test(m[7] || "")) h += 12;
+  else if (!m[7]) h = +m[4];
+  return Date.UTC(+m[3], +m[2] - 1, +m[1], h, +m[5], +(m[6] || 0)) - 4 * 3600000;
+}
+
+export const dubaiDay = (now: number) => new Date(now + 4 * 3600000).toISOString().slice(0, 10);
+
+export function dueCustomers(orders: ROOrder[], products: Record<string, ROProduct>, s: ROStore, now: number): Due[] {
+  const last = new Map<string, ROOrder>();
+  for (const o of orders) {
+    const p = phoneKey(o.customerPhone);
+    if (o.status !== "Delivered" || !p || !o.items?.length) continue;
+    const cur = last.get(p);
+    if (!cur || orderTime(o) > orderTime(cur)) last.set(p, o);
+  }
+  const out: Due[] = [];
+  last.forEach((o, phone) => {
+    if (s.stop[phone]) return;
+    const sent = s.sent[phone];
+    if (sent && (sent.orderId === o.id || now - sent.at < GAP_DAYS * DAY)) return;
+    const vape = o.items.some((i) => products[i.productId]?.category === "vapes");
+    const days = Math.floor((now - orderTime(o)) / DAY);
+    if (days < (vape ? VAPE_DAYS : CARTON_DAYS) || days > MAX_AGE_DAYS) return;
+    if (!o.items.some((i) => products[i.productId])) return; // nothing they bought is still sold
+    out.push({ phone, name: o.customerName, order: o, days, vape });
+  });
+  return out.sort((a, b) => b.days - a.days);
+}
+
+const clean = (v: string, n = 60) => String(v || "").replace(/[\x00-\x1f\x7f\u2028\u2029*_~`]+/g, " ").replace(/\s+/g, " ").trim().slice(0, n);
+export function firstName(name: string): string {
+  const f = clean(name, 40).split(" ")[0];
+  return !f || /guest|whatsapp|customer|^via$/i.test(f) ? "" : f;
+}
+
+// what to offer as "new": the configured product, if still sold, in stock, and not what they bought
+export function newItemFor(d: Due, products: Record<string, ROProduct>, s: ROStore): ROProduct | null {
+  const p = s.newItemId ? products[s.newItemId] : undefined;
+  if (!d.vape || !p || p.inStock === false || d.order.items.some((i) => i.productId === p.id)) return null;
+  return p;
+}
+
+export function reminderText(d: Due, products: Record<string, ROProduct>, s: ROStore): string {
+  const items = d.order.items.filter((i) => products[i.productId]);
+  const main = items[0];
+  const p = products[main.productId];
+  const what = clean(p.title) + (main.flavor ? ` (${clean(main.flavor, 40)})` : "");
+  const more = items.length > 1 ? ` +${items.length - 1}` : "";
+  const n = firstName(d.name);
+  const hiAr = n ? `هلا ${n} 👋` : "هلا 👋";
+  const hiEn = n ? `Hi ${n} 👋` : "Hi 👋";
+  const fresh = newItemFor(d, products, s);
+  if (fresh) {
+    const f = fresh.flavorOptions?.length ? `، ${fresh.flavorOptions.length} نكهات` : "";
+    const fEn = fresh.flavorOptions?.length ? `, ${fresh.flavorOptions.length} flavours` : "";
+    return [
+      hiAr,
+      `عندنا جديد: ${clean(fresh.title)} بـ ${fresh.cartonPrice} درهم${f} 🔥`,
+      `تبي نفس طلبك السابق (${what}${more}) أو تجرب الجديد؟`,
+      "رد بـ 1 لنفس الطلب، أو 2 للجديد. للإيقاف رد STOP.",
+      "",
+      `${hiEn} New in: ${clean(fresh.title)}, AED ${fresh.cartonPrice}${fEn}.`,
+      `Reply 1 for your usual ${what}${more}, 2 to try the new one · STOP to stop.`,
+      SIGN,
+    ].join("\n");
+  }
+  return [
+    hiAr,
+    `عساك بخير! وصلك ${what}${more} قبل ${d.days} يوم، إذا خلص عندك نقدر نوصله لك اليوم خلال 45–75 دقيقة.`,
+    `السعر الحين: ${p.cartonPrice} درهم.`,
+    "رد بـ 1 ونرسل لك نفس الطلب 🚚",
+    "وإذا ما تبي رسايل منا، رد STOP.",
+    "",
+    `${hiEn} Your ${what}${more} should be running low. We can deliver the same again today in 45–75 min, now AED ${p.cartonPrice}.`,
+    "Reply 1 to order the same · STOP to stop messages.",
+    SIGN,
+  ].join("\n");
+}
+
+// a customer's answer to a reminder: "1"/"2" (also Arabic digits), or a stop word
+export function replyKind(text: string): "same" | "new" | "stop" | null {
+  const t = (text || "").trim().toLowerCase().replace(/[.!؟?]+$/, "");
+  if (/^(stop|unsubscribe|ستوب|وقف|توقف|لا ترسل|بس)$/.test(t)) return "stop";
+  if (t === "1" || t === "١") return "same";
+  if (t === "2" || t === "٢") return "new";
+  return null;
+}
+
+export const sentToday = (s: ROStore, now: number) =>
+  Object.values(s.sent).filter((x) => dubaiDay(x.at) === dubaiDay(now)).length;

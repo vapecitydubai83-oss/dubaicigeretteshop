@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { timingSafeEqual } from "crypto";
 import { readFile } from "fs/promises";
 import path from "path";
+import { reorderButton } from "@/lib/reorder-run";
 import { allowedChat, SAFE_ID, STATUS_CODES, StatusCode, statusKeyboard, tgApi } from "@/lib/shop-telegram";
 
 // Telegram bot @Dubaicigaretteshopbot webhook (owner 2026-12-01: change order status from Telegram with buttons).
@@ -63,6 +64,20 @@ export async function POST(request: NextRequest) {
   }
 
   const parts = String(cb.data || "").split("|");
+  // PLAN 74z reorder reminder buttons: r|<phone>|s (send) or r|<phone>|k (skip)
+  if (parts[0] === "r") {
+    const ok = parts.length === 3 && /^\d{9,15}$/.test(parts[1]);
+    const res = ok ? await reorderButton(parts[1], parts[2]) : { toast: "Unknown button." };
+    if (res.done) {
+      const who = String(cb.from?.first_name || "staff").replace(/[\x00-\x1f]+/g, " ").slice(0, 40);
+      await tgApi("editMessageText", {
+        chat_id: chat, message_id: cb.message.message_id, disable_web_page_preview: true,
+        text: `${String(cb.message.text || "")}\n\n${res.done} (${who})`,
+      }).catch(() => null);
+    }
+    await answer(res.toast);
+    return NextResponse.json({ ok: true });
+  }
   const [kind, id = "", code = ""] = parts;
   const shapeOk = SAFE_ID.test(id) && (kind === "s" ? parts.length === 3 && code in STATUS_CODES : (kind === "x" || kind === "n") && parts.length === 2);
   const order = shapeOk ? await findOrder(id) : null;

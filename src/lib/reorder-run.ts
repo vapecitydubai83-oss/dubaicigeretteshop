@@ -1,0 +1,131 @@
+import { mkdir, readFile, rename, writeFile } from "fs/promises";
+import path from "path";
+import { readCatalogStore } from "./catalog-store";
+import { SAFE_ID, tgApi } from "./shop-telegram";
+import {
+  DAY_MAX, Due, ROOrder, ROProduct, ROStore, SIGN, dubaiDay, dueCustomers, phoneKey, reminderText, replyKind, sentToday,
+} from "./reorder";
+
+// PLAN 74z runner: once a Dubai day (from 11:00) the due customers go to the shop Telegram, one message each with the
+// exact WhatsApp text and Send / Skip buttons. Send = WhatsApp from the shop session. Replies 1/2/STOP are handled
+// by the WhatsApp webhook through handleReorderReply. Store: uploads/_store/reorder.json.
+const DIR = path.join(process.cwd(), "public", "uploads", "_store");
+const FILE = path.join(DIR, "reorder.json");
+const ORDERS = path.join(DIR, "orders.json");
+const LIST_HOUR = 11;
+const SEND_GAP_MS = 30 * 1000; // taps closer than this are refused, so sends stay spaced
+const REPLY_WINDOW_MS = 7 * 86400000;
+let lastSendAt = 0;
+
+async function readStore(): Promise<ROStore> {
+  try {
+    const j = JSON.parse(await readFile(FILE, "utf-8"));
+    return { sent: j.sent || {}, stop: j.stop || {}, listDay: j.listDay || "", newItemId: j.newItemId ?? "mazaya-cloud-aura-50000-puffs-disposable-vape" };
+  } catch {
+    return { sent: {}, stop: {}, listDay: "", newItemId: "mazaya-cloud-aura-50000-puffs-disposable-vape" };
+  }
+}
+let queue: Promise<unknown> = Promise.resolve();
+function update<T>(fn: (s: ROStore) => T | Promise<T>): Promise<T> {
+  const run = queue.then(async () => {
+    const s = await readStore();
+    const out = await fn(s);
+    await mkdir(DIR, { recursive: true });
+    await writeFile(FILE + ".tmp", JSON.stringify(s, null, 1));
+    await rename(FILE + ".tmp", FILE);
+    return out;
+  });
+  queue = run.catch(() => null);
+  return run;
+}
+
+async function load() {
+  const orders: ROOrder[] = JSON.parse(await readFile(ORDERS, "utf-8").catch(() => "{}")).orders || [];
+  const products = ((await readCatalogStore().catch(() => null))?.products || {}) as unknown as Record<string, ROProduct>;
+  return { orders, products };
+}
+
+const list = (v = "") => v.split(",").map((c) => c.trim()).filter(Boolean);
+const ownerChats = () => Array.from(new Set([...list(process.env.TG_NOTIFY_CHATS), ...list(process.env.TG_ESCALATE_CHATS)]));
+
+function card(d: Due, text: string) {
+  return `🔁 Reorder reminder: ${d.name.replace(/[\x00-\x1f]+/g, " ").slice(0, 40)} · +${d.phone}\n` +
+    `Last delivered order #${d.order.id}, ${d.days} days ago.\nThis WhatsApp goes out when you tap Send:\n\n${text}`;
+}
+const buttons = (phone: string) => ({ inline_keyboard: [[
+  { text: "📤 Send on WhatsApp", callback_data: `r|${phone}|s` },
+  { text: "Skip", callback_data: `r|${phone}|k` },
+]] });
+
+// called by shop-watch every 5 minutes
+export async function reorderTick(now = Date.now()) {
+  if (!process.env.TG_NOTIFY_TOKEN || !ownerChats().length) return;
+  const day = dubaiDay(now);
+  if (new Date(now + 4 * 3600000).getUTCHours() < LIST_HOUR) return;
+  const go = await update((s) => (s.listDay === day ? false : ((s.listDay = day), true)));
+  if (!go) return;
+  const { orders, products } = await load();
+  const s = await readStore();
+  const due = dueCustomers(orders, products, s, now).slice(0, DAY_MAX);
+  for (const d of due) {
+    if (!SAFE_ID.test(d.phone)) continue;
+    const text = card(d, reminderText(d, products, s));
+    for (const chat_id of ownerChats()) {
+      await tgApi("sendMessage", { chat_id, text, disable_web_page_preview: true, reply_markup: buttons(d.phone) }).catch(() => null);
+    }
+  }
+}
+
+async function waSend(phone: string, text: string): Promise<boolean> {
+  const { WA_NOTIFY_URL: url, WA_NOTIFY_KEY: key, WA_NOTIFY_SESSION: session } = process.env;
+  if (!url || !key || !session) return false;
+  const r = await fetch(`${url.replace(/\/$/, "")}/api/messages/${encodeURIComponent(session)}/${encodeURIComponent(`${phone}@s.whatsapp.net`)}/send`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "X-API-Key": key },
+    body: JSON.stringify({ message: { text } }),
+    signal: AbortSignal.timeout(15000),
+  }).catch(() => null);
+  return !!r?.ok;
+}
+
+// Telegram button r|<phone>|s (send) or r|<phone>|k (skip). Returns the toast text; edits nothing itself.
+export async function reorderButton(phone: string, action: string, now = Date.now()): Promise<{ toast: string; done?: string }> {
+  if (action === "k") return { toast: "Skipped.", done: "⏭ Skipped (no message sent)." };
+  if (action !== "s") return { toast: "Unknown button." };
+  if (now - lastSendAt < SEND_GAP_MS) return { toast: "Wait 30 seconds between sends (keeps the shop number safe)." };
+  const { orders, products } = await load();
+  const s = await readStore();
+  if (sentToday(s, now) >= DAY_MAX) return { toast: `Daily limit of ${DAY_MAX} reached. Send the rest tomorrow.` };
+  const d = dueCustomers(orders, products, s, now).find((x) => x.phone === phone);
+  if (!d) return { toast: "Not due any more (already sent, STOP, or ordered again).", done: "ℹ️ Not sent: no longer due." };
+  lastSendAt = now;
+  const text = reminderText(d, products, s);
+  if (!(await waSend(phone, text))) { lastSendAt = 0; return { toast: "WhatsApp did not send. Is the shop WhatsApp connected?" }; }
+  await update((st) => { st.sent[phone] = { at: now, orderId: d.order.id }; });
+  const when = new Date(now).toLocaleTimeString("en-AE", { timeZone: "Asia/Dubai", hour: "2-digit", minute: "2-digit" });
+  return { toast: "Sent.", done: `✅ Sent on WhatsApp at ${when}.` };
+}
+
+export const isReminderEcho = (text: string) => text.endsWith(SIGN) && text.includes("STOP");
+
+// WhatsApp webhook: a customer message. Returns the reply to send (bot then stays out of it), or null = not ours.
+// openOrder: the bot has an order open in this chat, where "stop" means cancel that order, not unsubscribe
+export async function handleReorderReply(rawPhone: string, name: string, text: string, openOrder: boolean, now = Date.now()): Promise<{ reply: string; alert?: string } | null> {
+  const phone = phoneKey(rawPhone);
+  const kind = replyKind(text);
+  if (!phone || !kind) return null;
+  const s = await readStore();
+  const sent = s.sent[phone];
+  const recent = !!sent && now - sent.at < REPLY_WINDOW_MS;
+  if (kind === "stop") {
+    if (s.stop[phone] || (openOrder && !recent)) return null;
+    await update((st) => { st.stop[phone] = now; });
+    return { reply: "تم، ما راح نرسل لك رسايل بعد الحين. ✅\nDone, we will not send you these messages again. You can still order any time." };
+  }
+  if (!recent) return null; // "1" with no reminder sent lately is the normal bot's business
+  const want = kind === "same" ? `the same order again (#${sent.orderId})` : `the NEW item (${s.newItemId})`;
+  return {
+    reply: "تمام! بنأكد طلبك الحين ونتواصل معك. 🙏\nGreat! We will confirm your order with you in a moment.",
+    alert: `🔁 Reorder reply: ${name.replace(/[\x00-\x1f]+/g, " ").slice(0, 40) || "customer"} · +${phone} (wa.me/${phone}) wants ${want}. Reply to them in WhatsApp to confirm area and payment.`,
+  };
+}
