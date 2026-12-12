@@ -3,7 +3,7 @@ import path from "path";
 import { readCatalogStore } from "./catalog-store";
 import { SAFE_ID, tgApi } from "./shop-telegram";
 import {
-  DAY_MAX, Due, ROOrder, ROProduct, ROStore, SIGN, dubaiDay, dueCustomers, nextSlot, phoneKey, reminderText, replyKind, sentToday,
+  DAY_MAX, Due, ROOrder, ROProduct, ROStore, SIGN, dubaiDay, dueCustomers, nextSlot, reminderStats, phoneKey, reminderText, replyKind, sentToday,
 } from "./reorder";
 
 // PLAN 74z runner: once a Dubai day (from 11:00) the due customers go to the shop Telegram, one message each with the
@@ -18,9 +18,9 @@ const REPLY_WINDOW_MS = 7 * 86400000;
 async function readStore(): Promise<ROStore> {
   try {
     const j = JSON.parse(await readFile(FILE, "utf-8"));
-    return { sent: j.sent || {}, stop: j.stop || {}, listDay: j.listDay || "", newItemId: j.newItemId ?? "mazaya-cloud-aura-50000-puffs-disposable-vape", queue: j.queue || [], lastSendAt: j.lastSendAt || 0 };
+    return { sent: j.sent || {}, stop: j.stop || {}, listDay: j.listDay || "", newItemId: j.newItemId ?? "mazaya-cloud-aura-50000-puffs-disposable-vape", queue: j.queue || [], lastSendAt: j.lastSendAt || 0, replied: j.replied || {}, statsWeek: j.statsWeek || "" };
   } catch {
-    return { sent: {}, stop: {}, listDay: "", newItemId: "mazaya-cloud-aura-50000-puffs-disposable-vape", queue: [], lastSendAt: 0 };
+    return { sent: {}, stop: {}, listDay: "", newItemId: "mazaya-cloud-aura-50000-puffs-disposable-vape", queue: [], lastSendAt: 0, replied: {}, statsWeek: "" };
   }
 }
 let queue: Promise<unknown> = Promise.resolve();
@@ -66,6 +66,14 @@ export async function reorderTick(now = Date.now()) {
   const go = await update((s) => (s.listDay === day ? false : ((s.listDay = day), true)));
   if (!go) return;
   const { orders, products } = await load();
+  // Mondays: last week's results to Telegram
+  if (new Date(now + 4 * 3600000).getUTCDay() === 1) {
+    const weekly = await update((s) => (s.statsWeek === day ? null : ((s.statsWeek = day), reminderStats(orders, s, now))));
+    if (weekly && weekly.sent) {
+      tgNote(`📊 Reorder reminders, last 7 days: ${weekly.sent} sent · ${weekly.replied} replied 1/2 · ` +
+        `${weekly.ordered} ordered within 7 days (AED ${weekly.revenue}).`);
+    }
+  }
   const added = await update((s) => {
     const out: { d: Due; at: number }[] = [];
     for (const d of dueCustomers(orders, products, s, now).slice(0, DAY_MAX)) {
@@ -143,6 +151,7 @@ export async function handleReorderReply(rawPhone: string, name: string, text: s
     return { reply: "تم، ما راح نرسل لك رسايل بعد الحين. ✅\nDone, we will not send you these messages again. You can still order any time." };
   }
   if (!recent) return null; // "1" with no reminder sent lately is the normal bot's business
+  await update((st) => { st.replied[phone] = now; });
   const want = kind === "same" ? `the same order again (#${sent.orderId})` : `the NEW item (${s.newItemId})`;
   return {
     reply: "تمام! بنأكد طلبك الحين ونتواصل معك. 🙏\nGreat! We will confirm your order with you in a moment.",

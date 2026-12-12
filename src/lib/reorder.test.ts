@@ -1,6 +1,6 @@
 // run: node src/lib/reorder.test.ts
 import assert from "node:assert/strict";
-import { nextSlot, usualGap, dueCustomers, firstName, orderTime, phoneKey, reminderText, replyKind, sentToday, SIGN, type ROStore } from "./reorder.ts";
+import { reminderStats, nextSlot, usualGap, dueCustomers, firstName, orderTime, phoneKey, reminderText, replyKind, sentToday, SIGN, type ROStore } from "./reorder.ts";
 
 const DAY = 86400000;
 const now = Date.UTC(2026, 11, 12, 8, 0); // 12 Dec 2026 12:00 Dubai
@@ -16,7 +16,7 @@ const products = {
 };
 const o = (id: string, phone: string, daysAgo: number, pid: string, status = "Delivered") =>
   ({ id, status, customerName: "Sara Khan", customerPhone: phone, placedAt: now - daysAgo * DAY, items: [{ productId: pid, title: "", quantity: 1 }] });
-const store = (): ROStore => ({ sent: {}, stop: {}, listDay: "", newItemId: "maz", queue: [], lastSendAt: 0 });
+const store = (): ROStore => ({ sent: {}, stop: {}, listDay: "", newItemId: "maz", queue: [], lastSendAt: 0, replied: {}, statsWeek: "" });
 
 assert.equal(usualGap([now]), 7);
 assert.equal(usualGap([now - 20 * DAY, now - 10 * DAY, now]), 10);
@@ -67,4 +67,7 @@ const late = Date.UTC(2026, 11, 12, 16, 30); // 20:30 Dubai -> +1 h = 21:30 is o
 assert.equal(nextSlot(late, late), Date.UTC(2026, 11, 13, 6, 0));
 assert.equal(nextSlot(0, Date.UTC(2026, 11, 12, 2, 0)), Date.UTC(2026, 11, 12, 6, 0)); // 06:00 Dubai -> 10:00
 assert.equal(nextSlot(now, now + 3 * H), now + 3 * H);
+const st2 = { ...store(), sent: { "971501110001": { at: now - 3 * DAY, orderId: "A" }, "971501110002": { at: now - 2 * DAY, orderId: "B" }, "971501110009": { at: now - 20 * DAY, orderId: "Z" } }, replied: { "971501110001": now - 3 * DAY + H } };
+const later = [{ ...o("A2", "0501110001", 1, "marl"), total: 180 }, { ...o("B2", "0501110002", 1, "marl", "Cancelled"), total: 99 }];
+assert.deepEqual(reminderStats([...orders, ...later], st2, now), { sent: 2, replied: 1, ordered: 1, revenue: 180 });
 console.log("reorder: all checks passed");

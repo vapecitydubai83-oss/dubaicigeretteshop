@@ -3,7 +3,7 @@
 // sending, stores and Telegram are in reorder-run.ts. Nothing goes out unless the owner taps Send in Telegram.
 
 export interface ROItem { productId: string; title: string; quantity: number; flavor?: string }
-export interface ROOrder { id: string; status: string; customerName: string; customerPhone: string; placedAt?: number; createdAt?: string; items: ROItem[] }
+export interface ROOrder { id: string; status: string; total?: number; customerName: string; customerPhone: string; placedAt?: number; createdAt?: string; items: ROItem[] }
 export interface ROProduct { id: string; title: string; category: string; cartonPrice: number; inStock?: boolean; flavorOptions?: string[] }
 export interface ROStore {
   sent: Record<string, { at: number; orderId: string }>; // phone -> last reminder
@@ -12,6 +12,8 @@ export interface ROStore {
   newItemId: string; // product offered to vape buyers as "new" (message 2); "" = none
   queue: { phone: string; at: number }[]; // Send taps waiting for their slot
   lastSendAt: number;
+  replied: Record<string, number>; // phone -> when they answered 1/2 to a reminder
+  statsWeek: string; // Dubai day the weekly summary last went out
 }
 export interface Due { phone: string; name: string; order: ROOrder; days: number; vape: boolean; orders: number; every: number }
 
@@ -152,6 +154,19 @@ export function replyKind(text: string): "same" | "new" | "stop" | null {
   if (t === "1" || t === "١") return "same";
   if (t === "2" || t === "٢") return "new";
   return null;
+}
+
+// results of reminders sent in the last 7 days: who answered 1/2, who ordered after the reminder (within 7 days)
+export function reminderStats(orders: ROOrder[], s: ROStore, now: number) {
+  const recent = Object.entries(s.sent).filter(([, x]) => now - x.at < 7 * DAY);
+  let replied = 0, ordered = 0, revenue = 0;
+  for (const [phone, x] of recent) {
+    if ((s.replied[phone] || 0) >= x.at) replied++;
+    const after = orders.filter((o) => phoneKey(o.customerPhone) === phone && o.status !== "Cancelled" &&
+      orderTime(o) > x.at && orderTime(o) <= x.at + 7 * DAY);
+    if (after.length) { ordered++; revenue += after.reduce((a, o) => a + (Number(o.total) || 0), 0); }
+  }
+  return { sent: recent.length, replied, ordered, revenue };
 }
 
 export const sentToday = (s: ROStore, now: number) =>
