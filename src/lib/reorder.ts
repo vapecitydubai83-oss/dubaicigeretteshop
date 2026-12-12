@@ -13,13 +13,15 @@ export interface ROStore {
   queue: { phone: string; at: number }[]; // Send taps waiting for their slot
   lastSendAt: number;
 }
-export interface Due { phone: string; name: string; order: ROOrder; days: number; vape: boolean }
+export interface Due { phone: string; name: string; order: ROOrder; days: number; vape: boolean; orders: number; every: number }
 
 const DAY = 86400000;
-export const CARTON_DAYS = 10;
-export const VAPE_DAYS = 21;
+// owner 2026-12-12: "1 week after the order, or how frequent the customer ordered us previously"
+export const FIRST_DAYS = 7; // one delivered order so far: remind 7 days after it
+export const MIN_EVERY = 5; // repeat buyers: their usual gap between orders, kept within 5..45 days
+export const MAX_EVERY = 45;
 export const MAX_AGE_DAYS = 60; // older buyers are not chased
-export const GAP_DAYS = 30; // at most one reminder a month per customer
+export const GAP_DAYS = 7; // never two reminders to one customer within a week; also only one per order
 export const DAY_MAX = 20; // reminders sent per Dubai day
 export const SIGN = "— Dubai Cigerette Shop";
 // owner 2026-12-12: "send slowly ... one WhatsApp chat in 1 hour": one reminder per hour, only 10:00-21:00 Dubai
@@ -61,24 +63,34 @@ export function orderTime(o: ROOrder): number {
 
 export const dubaiDay = (now: number) => new Date(now + 4 * 3600000).toISOString().slice(0, 10);
 
+// a customer's usual reorder gap in days: median gap between their delivered orders (orders on the same day count once)
+export function usualGap(times: number[]): number {
+  const t = Array.from(new Set(times.map((x) => Math.floor(x / DAY)))).sort((a, b) => a - b);
+  if (t.length < 2) return FIRST_DAYS;
+  const gaps = t.slice(1).map((x, i) => x - t[i]).sort((a, b) => a - b);
+  const mid = gaps[Math.floor(gaps.length / 2)];
+  return Math.min(MAX_EVERY, Math.max(MIN_EVERY, mid));
+}
+
 export function dueCustomers(orders: ROOrder[], products: Record<string, ROProduct>, s: ROStore, now: number): Due[] {
-  const last = new Map<string, ROOrder>();
+  const byPhone = new Map<string, ROOrder[]>();
   for (const o of orders) {
     const p = phoneKey(o.customerPhone);
     if (o.status !== "Delivered" || !p || !o.items?.length) continue;
-    const cur = last.get(p);
-    if (!cur || orderTime(o) > orderTime(cur)) last.set(p, o);
+    byPhone.set(p, [...(byPhone.get(p) || []), o]);
   }
   const out: Due[] = [];
-  last.forEach((o, phone) => {
+  byPhone.forEach((list, phone) => {
     if (s.stop[phone]) return;
+    const o = list.reduce((a, b) => (orderTime(b) > orderTime(a) ? b : a));
     const sent = s.sent[phone];
     if (sent && (sent.orderId === o.id || now - sent.at < GAP_DAYS * DAY)) return;
-    const vape = o.items.some((i) => products[i.productId]?.category === "vapes");
+    const every = usualGap(list.map(orderTime));
     const days = Math.floor((now - orderTime(o)) / DAY);
-    if (days < (vape ? VAPE_DAYS : CARTON_DAYS) || days > MAX_AGE_DAYS) return;
+    if (days < every || days > MAX_AGE_DAYS) return;
     if (!o.items.some((i) => products[i.productId])) return; // nothing they bought is still sold
-    out.push({ phone, name: o.customerName, order: o, days, vape });
+    const vape = o.items.some((i) => products[i.productId]?.category === "vapes");
+    out.push({ phone, name: o.customerName, order: o, days, vape, orders: list.length, every });
   });
   return out.sort((a, b) => b.days - a.days);
 }

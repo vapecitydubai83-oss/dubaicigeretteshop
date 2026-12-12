@@ -53,7 +53,8 @@ const tgNote = (text: string) => { for (const chat_id of ownerChats()) tgApi("se
 // "Don't send" button to take one customer out.
 function card(d: Due, text: string, at: number) {
   return `🔁 Reorder reminder queued: ${d.name.replace(/[\x00-\x1f]+/g, " ").slice(0, 40)} · +${d.phone}\n` +
-    `Last delivered order #${d.order.id}, ${d.days} days ago. Goes out automatically ${hhmm(at)}:\n\n${text}`;
+    (d.orders > 1 ? `Repeat buyer: ${d.orders} orders, usually every ~${d.every} days.` : "First order: reminder 7 days after delivery.") +
+    ` Last order #${d.order.id}, ${d.days} days ago. Goes out automatically ${hhmm(at)}:\n\n${text}`;
 }
 const buttons = (phone: string) => ({ inline_keyboard: [[{ text: "🚫 Don't send", callback_data: `r|${phone}|k` }]] });
 
