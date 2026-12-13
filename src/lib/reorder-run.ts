@@ -124,7 +124,7 @@ export async function handleReorderReply(rawPhone: string, name: string, text: s
   if (!phone || !kind) return null;
   const s = await readStore();
   const sent = s.sent[phone];
-  const recent = !!sent && now - sent.at < REPLY_WINDOW_MS;
+  const recent = !!sent && !sent.failed && now - sent.at < REPLY_WINDOW_MS; // a refused reminder was never seen
   if (kind === "stop") {
     if (s.stop[phone] || (openOrder && !recent)) return null;
     await update((st) => { st.stop[phone] = now; });
