@@ -6,7 +6,7 @@ export interface ROItem { productId: string; title: string; quantity: number; fl
 export interface ROOrder { id: string; status: string; total?: number; customerName: string; customerPhone: string; placedAt?: number; createdAt?: string; items: ROItem[] }
 export interface ROProduct { id: string; title: string; category: string; cartonPrice: number; inStock?: boolean; flavorOptions?: string[] }
 export interface ROStore {
-  sent: Record<string, { at: number; orderId: string }>; // phone -> last reminder
+  sent: Record<string, { at: number; orderId: string; failed?: boolean }>; // phone -> last reminder (failed = WhatsApp refused it)
   stop: Record<string, number>; // phone -> when they said STOP (never message again)
   listDay: string; // Dubai day the due list last went to Telegram
   newItemId: string; // product offered to vape buyers as "new" (message 2); "" = none
@@ -158,7 +158,7 @@ export function replyKind(text: string): "same" | "new" | "stop" | null {
 
 // results of reminders sent in the last 7 days: who answered 1/2, who ordered after the reminder (within 7 days)
 export function reminderStats(orders: ROOrder[], s: ROStore, now: number) {
-  const recent = Object.entries(s.sent).filter(([, x]) => now - x.at < 7 * DAY);
+  const recent = Object.entries(s.sent).filter(([, x]) => !x.failed && now - x.at < 7 * DAY);
   let replied = 0, ordered = 0, revenue = 0;
   for (const [phone, x] of recent) {
     if ((s.replied[phone] || 0) >= x.at) replied++;
@@ -170,4 +170,4 @@ export function reminderStats(orders: ROOrder[], s: ROStore, now: number) {
 }
 
 export const sentToday = (s: ROStore, now: number) =>
-  Object.values(s.sent).filter((x) => dubaiDay(x.at) === dubaiDay(now)).length;
+  Object.values(s.sent).filter((x) => !x.failed && dubaiDay(x.at) === dubaiDay(now)).length;

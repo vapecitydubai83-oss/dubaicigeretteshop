@@ -1,13 +1,13 @@
 import { mkdir, readFile, rename, writeFile } from "fs/promises";
 import path from "path";
 import { readCatalogStore } from "./catalog-store";
-import { SAFE_ID, tgApi } from "./shop-telegram";
+import { SAFE_ID } from "./shop-telegram";
 import {
   DAY_MAX, Due, ROOrder, ROProduct, ROStore, SIGN, dubaiDay, dueCustomers, nextSlot, reminderStats, phoneKey, reminderText, replyKind, sentToday,
 } from "./reorder";
 
 // PLAN 74z runner: once a Dubai day (from 11:00) the due customers go to the shop Telegram, one message each with the
-// exact WhatsApp text; they are queued automatically and go out one per hour from the shop session (owner rules). Replies 1/2/STOP are handled
+// queued automatically and sent one per hour from the shop session (owner rules); nothing goes to Telegram. Replies 1/2/STOP are handled
 // by the WhatsApp webhook through handleReorderReply. Store: uploads/_store/reorder.json.
 const DIR = path.join(process.cwd(), "public", "uploads", "_store");
 const FILE = path.join(DIR, "reorder.json");
@@ -43,20 +43,7 @@ async function load() {
   return { orders, products };
 }
 
-const list = (v = "") => v.split(",").map((c) => c.trim()).filter(Boolean);
-const ownerChats = () => Array.from(new Set([...list(process.env.TG_NOTIFY_CHATS), ...list(process.env.TG_ESCALATE_CHATS)]));
-
-const hhmm = (t: number) => new Date(t).toLocaleString("en-AE", { timeZone: "Asia/Dubai", weekday: "short", hour: "2-digit", minute: "2-digit" });
-const tgNote = (text: string) => { for (const chat_id of ownerChats()) tgApi("sendMessage", { chat_id, text }).catch(() => null); };
-
-// owner 2026-12-12 "it should be automatic. from vps": no tap needed. Telegram only shows what is queued, with a
-// "Don't send" button to take one customer out.
-function card(d: Due, text: string, at: number) {
-  return `🔁 Reorder reminder queued: ${d.name.replace(/[\x00-\x1f]+/g, " ").slice(0, 40)} · +${d.phone}\n` +
-    (d.orders > 1 ? `Repeat buyer: ${d.orders} orders, usually every ~${d.every} days.` : "First order: reminder 7 days after delivery.") +
-    ` Last order #${d.order.id}, ${d.days} days ago. Goes out automatically ${hhmm(at)}:\n\n${text}`;
-}
-const buttons = (phone: string) => ({ inline_keyboard: [[{ text: "🚫 Don't send", callback_data: `r|${phone}|k` }]] });
+// owner 2026-12-13: "only orders go to telegram": reminders post nothing to Telegram (a customer's 1/2 reply is an order and still alerts)
 
 // called by shop-watch every 5 minutes: send what is due in the queue; from 11:00 Dubai, once a day, queue the due customers
 export async function reorderTick(now = Date.now()) {
@@ -66,13 +53,10 @@ export async function reorderTick(now = Date.now()) {
   const go = await update((s) => (s.listDay === day ? false : ((s.listDay = day), true)));
   if (!go) return;
   const { orders, products } = await load();
-  // Mondays: last week's results to Telegram
+  // Mondays: last week's results go to the server log only (docker logs | grep "reorder results")
   if (new Date(now + 4 * 3600000).getUTCDay() === 1) {
     const weekly = await update((s) => (s.statsWeek === day ? null : ((s.statsWeek = day), reminderStats(orders, s, now))));
-    if (weekly && weekly.sent) {
-      tgNote(`📊 Reorder reminders, last 7 days: ${weekly.sent} sent · ${weekly.replied} replied 1/2 · ` +
-        `${weekly.ordered} ordered within 7 days (AED ${weekly.revenue}).`);
-    }
+    if (weekly) console.log("reorder results, last 7 days:", JSON.stringify(weekly));
   }
   const added = await update((s) => {
     const out: { d: Due; at: number }[] = [];
@@ -84,28 +68,23 @@ export async function reorderTick(now = Date.now()) {
     }
     return out;
   });
-  const s = await readStore();
-  for (const { d, at } of added) {
-    const text = card(d, reminderText(d, products, s), at);
-    for (const chat_id of ownerChats()) {
-      await tgApi("sendMessage", { chat_id, text, disable_web_page_preview: true, reply_markup: buttons(d.phone) }).catch(() => null);
-    }
-  }
+  if (added.length) console.log(`reorder: queued ${added.length} reminders`);
 }
 
-async function waSend(phone: string, text: string): Promise<boolean> {
+async function waSend(phone: string, text: string): Promise<string> { // "" = sent, else why not
   const { WA_NOTIFY_URL: url, WA_NOTIFY_KEY: key, WA_NOTIFY_SESSION: session } = process.env;
-  if (!url || !key || !session) return false;
+  if (!url || !key || !session) return "WA_NOTIFY_* not set";
   const r = await fetch(`${url.replace(/\/$/, "")}/api/messages/${encodeURIComponent(session)}/${encodeURIComponent(`${phone}@s.whatsapp.net`)}/send`, {
     method: "POST",
     headers: { "Content-Type": "application/json", "X-API-Key": key },
     body: JSON.stringify({ message: { text } }),
     signal: AbortSignal.timeout(15000),
-  }).catch(() => null);
-  return !!r?.ok;
+  }).catch((e) => e as Error);
+  if (r instanceof Error) return r.message;
+  return r.ok ? "" : `${r.status} ${(await r.text().catch(() => "")).slice(0, 200)}`;
 }
 
-// Telegram button r|<phone>|k: take that customer out of the queue (and skip this reminder)
+// Telegram button r|<phone>|k on cards sent before 2026-12-13: take that customer out of the queue
 export async function reorderButton(phone: string, action: string): Promise<{ toast: string; done?: string }> {
   if (action !== "k") return { toast: "Unknown button." };
   const was = await update((st) => {
@@ -125,13 +104,14 @@ async function sendQueued(now: number) {
   const d = dueCustomers(orders, products, s, now).find((x) => x.phone === q.phone);
   if (!d) { await update((st) => { st.queue = st.queue.filter((x) => x.phone !== q.phone); }); return; } // STOP / ordered meanwhile
   const text = reminderText(d, products, s);
-  await update((st) => { st.lastSendAt = now; }); // also on failure: a failing gateway is not retried every 5 min
-  if (!(await waSend(q.phone, text))) { tgNote(`⚠️ Reorder reminder to +${q.phone} did not send (shop WhatsApp not connected?). It will try again in an hour.`); return; }
+  const err = await waSend(q.phone, text);
+  // a number WhatsApp refuses is dropped for this order (it blocked the whole queue on 2026-12-13), not retried
+  if (err) console.error(`reorder: not sent to +${q.phone.slice(0, 6)}…: ${err}`);
   await update((st) => {
-    st.sent[q.phone] = { at: now, orderId: d.order.id };
+    st.lastSendAt = now; // also on failure: the next customer waits the full hour
+    st.sent[q.phone] = { at: now, orderId: d.order.id, ...(err ? { failed: true } : {}) };
     st.queue = st.queue.filter((x) => x.phone !== q.phone);
   });
-  tgNote(`✅ Reorder reminder sent on WhatsApp to ${d.name.replace(/[\x00-\x1f]+/g, " ").slice(0, 40)} · +${q.phone}.`);
 }
 
 export const isReminderEcho = (text: string) => text.endsWith(SIGN) && text.includes("STOP");
