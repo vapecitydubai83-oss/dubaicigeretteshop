@@ -4,7 +4,6 @@ import { runTurn } from "@/lib/bot-turn";
 import { orderRefIn } from "@/lib/order-contact";
 import { addMsg, chatOf, readBotStore, update } from "@/lib/wa-bot-store";
 import { handleReorderReply, isReminderEcho } from "@/lib/reorder-run";
-import { telegramShop } from "@/lib/shop-telegram";
 
 // WhatsApp auto-replies for the shop number. The WhatsApp gateway (WA-AKG, session WA_NOTIFY_SESSION)
 // POSTs every message here, signed with WA_BOT_SECRET (X-Webhook-Signature: sha256=<hmac of the body>).
@@ -110,7 +109,6 @@ async function handle(ev: { event?: string; sessionId?: string; data?: Record<st
         if (ro.alert) { c.pausedUntil = Date.now() + PAUSE_MS; c.needsPerson = true; }
       });
       await send(jid, ro.reply);
-      if (ro.alert) telegramShop(ro.alert);
       return;
     }
   }
