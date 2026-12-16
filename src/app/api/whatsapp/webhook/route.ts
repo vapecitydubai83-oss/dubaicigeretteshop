@@ -4,6 +4,7 @@ import { runTurn } from "@/lib/bot-turn";
 import { orderRefIn } from "@/lib/order-contact";
 import { addMsg, chatOf, readBotStore, update } from "@/lib/wa-bot-store";
 import { handleReorderReply, isReminderEcho } from "@/lib/reorder-run";
+import { telegramShop } from "@/lib/shop-telegram";
 
 // WhatsApp auto-replies for the shop number. The WhatsApp gateway (WA-AKG, session WA_NOTIFY_SESSION)
 // POSTs every message here, signed with WA_BOT_SECRET (X-Webhook-Signature: sha256=<hmac of the body>).
@@ -158,6 +159,9 @@ async function handle(ev: { event?: string; sessionId?: string; data?: Record<st
       `Said: "${flat(text || `[${type.toLowerCase()}]`)}"`,
       `Bot is paused in that chat for 60 min. Reply to them in WhatsApp.`,
     ].join("\n");
+    // owner 2026-12-16 "fix it": a customer waiting for a person is a possible order, so it goes to the shop Telegram too
+    // (16 Dec an order was lost: the only alert went to the shop's own WhatsApp, which nobody watched)
+    telegramShop(alert);
     for (const n of shopNumbers()) await send(`${n}@s.whatsapp.net`, alert);
   }
 }
