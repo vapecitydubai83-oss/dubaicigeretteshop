@@ -130,11 +130,7 @@ export async function handleReorderReply(rawPhone: string, name: string, text: s
     await update((st) => { st.stop[phone] = now; });
     return { reply: "تم، ما راح نرسل لك رسايل بعد الحين. ✅\nDone, we will not send you these messages again. You can still order any time." };
   }
-  if (!recent) return null; // "1" with no reminder sent lately is the normal bot's business
-  await update((st) => { st.replied[phone] = now; });
-  const want = kind === "same" ? `the same order again (#${sent.orderId})` : `the NEW item (${s.newItemId})`;
-  return {
-    reply: "تمام! بنأكد طلبك الحين ونتواصل معك. 🙏\nGreat! We will confirm your order with you in a moment.",
-    alert: `🔁 Reorder reply: ${name.replace(/[\x00-\x1f]+/g, " ").slice(0, 40) || "customer"} · +${phone} (wa.me/${phone}) wants ${want}. Reply to them in WhatsApp to confirm area and payment.`,
-  };
+  // owner 2026-12-16: reminders are off. "1"/"2" belong to the bot again: a customer answering the bot's
+  // "how many cartons?" with "1" was taken as a reorder reply, the bot paused and the order was lost.
+  return null;
 }
