@@ -89,7 +89,7 @@ export default async function AreaPage({ params }: Props) {
           Order on WhatsApp {settings.supportPhoneDisplay}
         </a>
         <Link href="/delivery" className="inline-block rounded-xl bg-white border border-zinc-300 px-5 py-3 text-sm font-extrabold text-[#0A2F42]">
-          All delivery areas
+          Cigarette delivery in Dubai: all areas
         </Link>
       </div>
 

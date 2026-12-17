@@ -126,6 +126,12 @@ export default function CategoryPage() {
                 45–75 min across Dubai &amp; Sharjah.
               </p>
             )}
+            {categoryId === "cigarettes" && (
+              <p className="text-xs sm:text-sm text-zinc-600 mt-1">
+                Compare them in <Link href="/cigarette-brands-uae" className="font-bold text-[#0A2F42] underline">cigarette brands in the UAE</Link>,
+                or see <Link href="/delivery" className="font-bold text-[#0A2F42] underline">cigarette delivery in Dubai</Link>.
+              </p>
+            )}
           </div>
           <div className="flex items-center gap-3 text-[11px] font-bold text-zinc-500">
             <span className="inline-flex items-center gap-1">

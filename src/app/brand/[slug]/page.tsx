@@ -164,6 +164,13 @@ export default async function BrandPage({ params }: Props) {
                 </Link>
               </li>
             )}
+            {isCig && (
+              <li>
+                <Link href="/cigarette-brands-uae" className="inline-block rounded-full bg-[#0A2F42] px-3 py-1.5 text-xs font-bold text-white">
+                  All cigarette brands in the UAE
+                </Link>
+              </li>
+            )}
           </ul>
         </>
       )}
