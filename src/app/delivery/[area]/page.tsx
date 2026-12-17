@@ -1,9 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { CartonPriceTable } from "@/components/carton-price-table";
 import { H1, H2, Lead, SeoPage, type Faq } from "@/components/seo-page";
-import { brandGroups, priceRange } from "@/lib/brands";
+import { priceRange } from "@/lib/brands";
 import { formatWhatsAppNumberForLink } from "@/lib/catalog-data";
 import { areaBySlug, areaTime, DELIVERY_AREAS } from "@/lib/delivery-areas";
 import { clip, readSeoStore, SITE_BASE_URL, SITE_OG_IMAGES } from "@/lib/seo-meta";
@@ -33,7 +32,6 @@ export default async function AreaPage({ params }: Props) {
   const { products, settings } = await readSeoStore();
   const time = mins(areaTime(area, settings.expressDeliveryMinutes));
   const cigs = products.filter((p) => p.category === "cigarettes" && p.cartonPrice > 0);
-  const brands = brandGroups(cigs).sort((a, b) => a.name.localeCompare(b.name));
   const prices = cigs.map((p) => p.cartonPrice);
   const wa = `https://wa.me/${formatWhatsAppNumberForLink(settings.whatsappNumber)}`;
   const fee = `Delivery is free on orders of AED ${settings.freeDeliveryThreshold} or more; below that the rider fee is AED ${settings.standardDeliveryFee}.`;
@@ -93,9 +91,14 @@ export default async function AreaPage({ params }: Props) {
         </Link>
       </div>
 
-      <H2>Carton prices</H2>
-      <p className="mt-2 text-sm text-zinc-600">The same live prices as every other area. {fee}</p>
-      <CartonPriceTable brands={brands} caption={`Cigarette carton prices for delivery in ${area.name}`} />
+      {/* owner 2026-12-17: no full price table here: 12 area pages with the same table looked like copies of each other
+          to Google and split "cigarette delivery dubai" between them. The full list lives on /cigarette-prices-dubai. */}
+      <H2>Prices for {area.name}</H2>
+      <p className="mt-2 text-sm sm:text-base text-zinc-700 leading-relaxed max-w-3xl">
+        {area.name} pays the same carton prices as the rest of Dubai: {cigs.length} cigarette cartons from{" "}
+        {prices.length ? priceRange(Math.min(...prices), Math.max(...prices)) : "—"}. {fee}{" "}
+        <Link href="/cigarette-prices-dubai" className="font-bold text-[#0A2F42] underline">See every carton price</Link>.
+      </p>
 
       <H2>Other delivery areas</H2>
       <ul className="mt-4 flex flex-wrap gap-2">
