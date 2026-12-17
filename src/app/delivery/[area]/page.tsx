@@ -95,7 +95,7 @@ export default async function AreaPage({ params }: Props) {
           to Google and split "cigarette delivery dubai" between them. The full list lives on /cigarette-prices-dubai. */}
       <H2>Prices for {area.name}</H2>
       <p className="mt-2 text-sm sm:text-base text-zinc-700 leading-relaxed max-w-3xl">
-        {area.name} pays the same carton prices as the rest of Dubai: {cigs.length} cigarette cartons from{" "}
+        {area.name} pays the same carton prices as every area we deliver to: {cigs.length} cigarette cartons from{" "}
         {prices.length ? priceRange(Math.min(...prices), Math.max(...prices)) : "—"}. {fee}{" "}
         <Link href="/cigarette-prices-dubai" className="font-bold text-[#0A2F42] underline">See every carton price</Link>.
       </p>
